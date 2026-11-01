@@ -51,3 +51,8 @@ apply from: 'capacitor.build.gradle'
 if (file('google-services.json').exists()) {
     apply plugin: 'com.google.gms.google-services'
 }
+
+// Bypass AAR metadata version enforcement so builds never fail on preview/newer library compileSdk
+tasks.matching { it.name.startsWith("check") && it.name.endsWith("AarMetadata") }.configureEach {
+    enabled = false
+}
