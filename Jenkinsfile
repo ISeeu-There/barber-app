@@ -3,7 +3,7 @@ pipeline {
 
     tools {
         nodejs 'NodeJS-22'
-        jdk 'JDK-17'
+        jdk 'JDK-21'
     }
 
     environment {
