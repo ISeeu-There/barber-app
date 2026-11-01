@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { Star, Info, Battery, Wifi } from 'lucide-react';
+import { Star, Info } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import { BARBERS, TIME_SLOTS } from '../../data/mockData.ts';
 import { Barber } from '../../types/index.ts';
@@ -19,16 +19,7 @@ export const HomeScreen: React.FC = () => {
   } = useApp();
 
   return (
-    <div className="min-h-full pb-6 pt-3 px-5 flex flex-col justify-between bg-white text-slate-900 select-none">
-      {/* Top Mobile Status Indicator */}
-      <div className="flex items-center justify-between text-xs font-semibold text-slate-900 pt-1 pb-3">
-        <span>9:41</span>
-        <div className="flex items-center gap-1.5 text-slate-900">
-          <Wifi className="w-3.5 h-3.5" />
-          <Battery className="w-4 h-4 fill-slate-900" />
-        </div>
-      </div>
-
+    <div className="min-h-full pb-6 pt-safe pt-4 px-5 flex flex-col justify-between bg-white text-slate-900 select-none">
       {/* Greeting Header */}
       <header className="flex items-center justify-between mt-1 mb-6">
         <div>

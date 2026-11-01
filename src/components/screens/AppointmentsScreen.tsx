@@ -15,7 +15,7 @@ export const AppointmentsScreen: React.FC = () => {
   const filteredAppointments = appointments.filter((a) => a.status === activeTab);
 
   return (
-    <div className="min-h-full pb-6 pt-4 px-5 flex flex-col bg-white text-slate-900 select-none">
+    <div className="min-h-full pb-6 pt-safe pt-4 px-5 flex flex-col bg-white text-slate-900 select-none">
       {/* Header */}
       <h1 className="text-2xl font-black tracking-tight text-slate-950 mb-4">
         My Appointments

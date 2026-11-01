@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useApp } from '../../context/AppContext.tsx';
 import { AnimatedBarberPole } from '../common/AnimatedBarberPole.tsx';
-import { Battery, Wifi, Sparkles, Scissors, RotateCcw } from 'lucide-react';
+import { Sparkles, Scissors } from 'lucide-react';
 
 export const SplashScreen: React.FC = () => {
   const { setScreen } = useApp();
@@ -13,7 +13,6 @@ export const SplashScreen: React.FC = () => {
   const [loadingText, setLoadingText] = useState('Opening Barberly studio...');
 
   useEffect(() => {
-    // If already visited or testing, runs smooth initial loading sequence
     const interval = setInterval(() => {
       setProgress((prev) => {
         if (prev >= 100) {
@@ -21,7 +20,7 @@ export const SplashScreen: React.FC = () => {
           setLoadingPhase('ready');
           return 100;
         }
-        const next = prev + 12;
+        const next = prev + 15;
         if (next > 70) {
           setLoadingText('Syncing live barber chairs...');
         } else if (next > 35) {
@@ -29,25 +28,14 @@ export const SplashScreen: React.FC = () => {
         }
         return next;
       });
-    }, 150);
+    }, 130);
 
     return () => clearInterval(interval);
   }, [loadingPhase]);
 
-  const handleSkipOrReplay = () => {
-    if (loadingPhase === 'loading') {
-      setProgress(100);
-      setLoadingPhase('ready');
-    } else {
-      setProgress(0);
-      setLoadingText('Opening Barberly studio...');
-      setLoadingPhase('loading');
-    }
-  };
-
   return (
-    <div className="relative min-h-[780px] h-full flex flex-col justify-between overflow-hidden bg-slate-950 text-white select-none">
-      {/* Cinematic Barbershop Atmospheric Background (Clean, No Duplicate Ghost Text) */}
+    <div className="relative w-full h-full min-h-full flex flex-col justify-between overflow-hidden bg-slate-950 text-white select-none pt-safe pb-safe">
+      {/* Cinematic Barbershop Atmospheric Background */}
       <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden">
         {/* Overhead Warm Pendant Lamp Glow */}
         <div className="absolute -top-16 left-1/2 -translate-x-1/2 w-[340px] h-[340px] rounded-full bg-gradient-to-b from-amber-300/35 via-amber-500/15 to-transparent blur-3xl" />
@@ -64,15 +52,11 @@ export const SplashScreen: React.FC = () => {
 
         {/* Subtle Barber Chair Shadow / Silhouette in deep background */}
         <div className="absolute bottom-16 left-1/2 -translate-x-1/2 w-64 h-72 opacity-25 flex flex-col items-center justify-end">
-          {/* Headrest */}
           <div className="w-16 h-8 rounded-t-xl bg-slate-800 border-t border-slate-700/50 mb-1" />
-          {/* Backrest with tufted stitching pattern */}
           <div className="w-40 h-28 rounded-2xl bg-gradient-to-b from-slate-800 to-slate-900 border border-slate-700/40 shadow-2xl relative">
             <div className="absolute inset-2 border border-slate-700/30 rounded-xl" />
           </div>
-          {/* Armrests */}
           <div className="w-52 h-4 bg-slate-800 rounded-full my-1 shadow-md" />
-          {/* Hydraulic Base */}
           <div className="w-6 h-12 bg-slate-700" />
           <div className="w-36 h-4 bg-gradient-to-r from-slate-800 via-slate-700 to-slate-800 rounded-full shadow-lg" />
         </div>
@@ -81,31 +65,14 @@ export const SplashScreen: React.FC = () => {
         <div className="absolute inset-0 bg-gradient-to-b from-slate-950/40 via-transparent to-slate-950/90" />
       </div>
 
-      {/* Top Mobile Status Bar */}
-      <div className="relative z-20 pt-4 px-7 flex items-center justify-between text-xs font-semibold tracking-tight text-white/90">
-        <span>9:41</span>
-        <div className="flex items-center gap-1.5">
-          <Wifi className="w-3.5 h-3.5" />
-          <Battery className="w-4 h-4 fill-white" />
-        </div>
-      </div>
-
-      {/* Replay/Skip Animation Pill Trigger (Top Right) */}
-      <div className="relative z-20 px-6 pt-2 flex justify-end">
-        <button
-          onClick={handleSkipOrReplay}
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[10px] font-semibold text-slate-300 transition-colors backdrop-blur-md cursor-pointer border border-white/10"
-        >
-          <RotateCcw className="w-3 h-3" />
-          <span>{loadingPhase === 'loading' ? 'Skip' : 'Replay Loading'}</span>
-        </button>
-      </div>
+      {/* Subtle top spacer for safe status bar */}
+      <div className="h-6" />
 
       {/* Center Main Content: Loading State OR Ready Splash Presentation */}
       <div className="relative z-10 flex flex-col items-center justify-center px-6 text-center my-auto min-h-[380px]">
         <AnimatePresence mode="wait">
           {loadingPhase === 'loading' ? (
-            /* COOL BARBER POLE LOADING ANIMATION */
+            /* BARBER POLE LOADING ANIMATION */
             <motion.div
               key="loading-state"
               initial={{ opacity: 0, scale: 0.9 }}
@@ -115,14 +82,12 @@ export const SplashScreen: React.FC = () => {
             >
               {/* Glowing Barber Pole Loading Hub */}
               <div className="relative mb-6">
-                {/* Outer spinning aura ring */}
                 <motion.div
                   animate={{ rotate: 360 }}
                   transition={{ repeat: Infinity, duration: 4, ease: 'linear' }}
                   className="absolute -inset-4 rounded-3xl border border-dashed border-amber-400/30"
                 />
 
-                {/* Glassmorphic Illuminated Capsule */}
                 <div className="relative w-24 h-32 rounded-3xl bg-white/10 backdrop-blur-xl border border-white/20 shadow-[0_0_35px_rgba(245,158,11,0.25)] flex items-center justify-center p-2">
                   <AnimatedBarberPole size="lg" isSpinning speed="fast" />
                 </div>
@@ -148,7 +113,7 @@ export const SplashScreen: React.FC = () => {
               </span>
             </motion.div>
           ) : (
-            /* COOL ENTRY ANIMATION INTO SPLASH SCREEN */
+            /* ENTRY ANIMATION INTO SPLASH SCREEN */
             <motion.div
               key="ready-state"
               initial={{ opacity: 0, y: 15 }}
@@ -156,7 +121,6 @@ export const SplashScreen: React.FC = () => {
               transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
               className="flex flex-col items-center justify-center"
             >
-              {/* Glassmorphic Insignia with Active Spinning Barber Pole */}
               <motion.div
                 initial={{ scale: 0.8, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
@@ -166,7 +130,6 @@ export const SplashScreen: React.FC = () => {
                 <AnimatedBarberPole size="md" isSpinning speed="normal" />
               </motion.div>
 
-              {/* Brand Name with Staggered Fade & Shadow */}
               <motion.h1
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -176,7 +139,6 @@ export const SplashScreen: React.FC = () => {
                 Barberly
               </motion.h1>
 
-              {/* Tagline */}
               <motion.p
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -195,7 +157,7 @@ export const SplashScreen: React.FC = () => {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.3, duration: 0.4 }}
-        className="relative z-10 p-6 pb-10 space-y-3 max-w-sm mx-auto w-full"
+        className="relative z-10 p-6 pb-8 space-y-3 max-w-sm mx-auto w-full"
       >
         <button
           onClick={() => setScreen('home')}

@@ -8,7 +8,7 @@ export const ConfirmationScreen: React.FC = () => {
   const appointment = latestConfirmedAppointment;
 
   return (
-    <div className="min-h-full pb-10 pt-4 px-6 flex flex-col justify-between bg-white text-slate-900 select-none">
+    <div className="min-h-full pb-10 pt-safe pt-4 px-6 flex flex-col justify-between bg-white text-slate-900 select-none">
       {/* Top Navigation */}
       <div>
         <div className="flex items-center justify-between py-2 mb-4">
@@ -19,7 +19,6 @@ export const ConfirmationScreen: React.FC = () => {
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <span className="text-xs font-semibold text-slate-500">9:41</span>
         </div>
 
         {/* Big Green Checkmark Icon */}

@@ -12,7 +12,7 @@ import {
 import { useApp } from '../../context/AppContext.tsx';
 
 export const ProfileScreen: React.FC = () => {
-  const { user, setScreen, setShowAdminModal, setNotificationToast } = useApp();
+  const { user, setScreen, setShowAdminModal, setNotificationToast, setShowLockScreenNotification } = useApp();
   const [activeModal, setActiveModal] = useState<string | null>(null);
 
   const handleLogout = () => {
@@ -21,7 +21,7 @@ export const ProfileScreen: React.FC = () => {
   };
 
   return (
-    <div className="min-h-full pb-6 pt-4 px-5 flex flex-col justify-between bg-white text-slate-900 select-none">
+    <div className="min-h-full pb-6 pt-safe pt-4 px-5 flex flex-col justify-between bg-white text-slate-900 select-none">
       <div>
         {/* Top Header */}
         <div className="flex items-center justify-between mb-6">
@@ -173,6 +173,17 @@ export const ProfileScreen: React.FC = () => {
                     <CheckCircle2 className="w-4 h-4 text-emerald-500" />
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveModal(null);
+                    setShowLockScreenNotification(true);
+                  }}
+                  className="w-full mb-3 py-2.5 px-3 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-pointer shadow-sm transition-all"
+                >
+                  <Bell className="w-3.5 h-3.5" />
+                  <span>Send Test Notification</span>
+                </button>
               </>
             )}
 
@@ -198,10 +209,10 @@ export const ProfileScreen: React.FC = () => {
                   B
                 </div>
                 <h3 className="text-base font-extrabold text-slate-900">
-                  Barberly v1.4.2
+                  Barberly v1.0.0
                 </h3>
                 <p className="text-xs text-slate-500 mt-1 mb-4">
-                  Premium barber queue management and booking application crafted with React & Tailwind CSS.
+                  Premium barber queue management and booking Android app.
                 </p>
               </>
             )}

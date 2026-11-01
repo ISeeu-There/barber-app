@@ -37,7 +37,7 @@ export const BottomNav: React.FC = () => {
   return (
     <nav
       aria-label="Bottom Navigation"
-      className="w-full bg-white/95 backdrop-blur-md border-t border-slate-100 shadow-[0_-4px_20px_rgba(0,0,0,0.03)] px-6 pt-2 pb-2 shrink-0 z-30"
+      className="w-full bg-white/95 backdrop-blur-md border-t border-slate-100 shadow-[0_-4px_20px_rgba(0,0,0,0.03)] px-6 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] shrink-0 z-30"
     >
       <div className="flex items-center justify-between">
         {navItems.map((item) => {
