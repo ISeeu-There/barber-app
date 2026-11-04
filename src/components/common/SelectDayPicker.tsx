@@ -18,7 +18,7 @@ import {
 } from '../../utils/dateUtils.ts';
 
 export const SelectDayPicker: React.FC = () => {
-  const { selectedDay, setSelectedDay } = useApp();
+  const { selectedDay, setSelectedDay, workingDays, selectedBarber, setNotificationToast } = useApp();
 
   const [isOpen, setIsOpen] = useState(false);
   const today = getTodayDate();
@@ -70,6 +70,13 @@ export const SelectDayPicker: React.FC = () => {
   };
 
   const handleSelectDay = (day: DayOption, index: number) => {
+    const dayConfig = workingDays.find((w) => w.dayKey === day.dayOfWeek);
+    if (dayConfig && !dayConfig.enabled) {
+      setNotificationToast(
+        `${selectedBarber.name} is off on ${dayConfig.name}s. Please pick an active working day.`
+      );
+      return;
+    }
     setSelectedDay(day);
     scrollToDayIndex(index);
   };
@@ -214,15 +221,22 @@ export const SelectDayPicker: React.FC = () => {
                 day.dayNumber === today.getDate() &&
                 day.month === today.toLocaleDateString('en-US', { month: 'short' });
 
+              const dayConfig = workingDays.find((w) => w.dayKey === day.dayOfWeek);
+              const isOffDay = dayConfig ? !dayConfig.enabled : false;
+
               return (
                 <motion.div
                   key={`${day.dayOfWeek}-${day.dayNumber}-${day.month}`}
-                  whileTap={{ scale: 0.93 }}
+                  whileTap={isOffDay ? {} : { scale: 0.93 }}
                   onClick={() => handleSelectDay(day, idx)}
-                  className="relative min-w-[52px] h-[60px] rounded-2xl flex flex-col items-center justify-center transition-all cursor-pointer shrink-0 select-none"
+                  className={`relative min-w-[52px] h-[60px] rounded-2xl flex flex-col items-center justify-center transition-all shrink-0 select-none ${
+                    isOffDay
+                      ? 'opacity-40 cursor-not-allowed bg-slate-100/80 border border-dashed border-slate-200'
+                      : 'cursor-pointer'
+                  }`}
                 >
                   {/* Fluid Shared Layout Spring Pill when day is swapped */}
-                  {active && (
+                  {active && !isOffDay && (
                     <motion.div
                       layoutId="activeDayPill"
                       className="absolute inset-0 bg-slate-950 rounded-2xl shadow-md shadow-slate-950/20 ring-1 ring-slate-950"
@@ -235,21 +249,27 @@ export const SelectDayPicker: React.FC = () => {
                   )}
 
                   {/* Non-active background border */}
-                  {!active && (
+                  {!active && !isOffDay && (
                     <div className="absolute inset-0 bg-white border border-slate-100 hover:border-slate-300 rounded-2xl shadow-[0_2px_6px_rgba(0,0,0,0.02)] transition-colors" />
                   )}
 
-                  {/* Subtle Today Badge */}
-                  {isToday && !active && (
+                  {/* Subtle Today Badge or Off Badge */}
+                  {isToday && !active && !isOffDay && (
                     <span className="absolute -top-1 px-1 bg-amber-400 text-slate-950 font-black text-[8px] rounded-full uppercase tracking-tighter shadow-xs z-10">
                       Today
+                    </span>
+                  )}
+
+                  {isOffDay && (
+                    <span className="absolute -top-1 px-1 bg-slate-300 text-slate-700 font-bold text-[8px] rounded-full uppercase tracking-tighter shadow-xs z-10">
+                      Off
                     </span>
                   )}
 
                   {/* Day of Week */}
                   <span
                     className={`relative z-10 text-[10px] font-bold uppercase tracking-wider transition-colors duration-200 pointer-events-none ${
-                      active ? 'text-slate-300' : 'text-slate-400'
+                      active && !isOffDay ? 'text-slate-300' : 'text-slate-400'
                     }`}
                   >
                     {day.dayOfWeek}
@@ -258,7 +278,11 @@ export const SelectDayPicker: React.FC = () => {
                   {/* Day Number */}
                   <span
                     className={`relative z-10 text-sm font-extrabold mt-0.5 transition-colors duration-200 pointer-events-none ${
-                      active ? 'text-white' : 'text-slate-900'
+                      active && !isOffDay
+                        ? 'text-white'
+                        : isOffDay
+                        ? 'text-slate-400'
+                        : 'text-slate-900'
                     }`}
                   >
                     {day.dayNumber}

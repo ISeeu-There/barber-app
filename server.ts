@@ -7,7 +7,9 @@ import { apiRouter } from './src/server/index.ts';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const isProd = process.env.NODE_ENV === 'production';
-const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
+// In dev environment, AI Studio proxy requires the dev server to run on port 3000.
+// In production container, bind to process.env.PORT.
+const PORT = isProd && process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
 async function bootstrap() {
   const app = express();

@@ -19,7 +19,7 @@ export const HomeScreen: React.FC = () => {
   } = useApp();
 
   return (
-    <div className="min-h-full pb-6 pt-safe pt-4 px-5 flex flex-col justify-between bg-white text-slate-900 select-none">
+    <div className="min-h-full pb-6 pt-8 px-5 flex flex-col justify-between bg-white text-slate-900 select-none">
       {/* Greeting Header */}
       <header className="flex items-center justify-between mt-1 mb-6">
         <div>

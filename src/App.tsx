@@ -2,11 +2,13 @@ import React from 'react';
 import { AppProvider, useApp } from './context/AppContext.tsx';
 import { DeviceFrame } from './components/common/DeviceFrame.tsx';
 import { SplashScreen } from './components/screens/SplashScreen.tsx';
+import { AuthScreen } from './components/screens/AuthScreen.tsx';
 import { HomeScreen } from './components/screens/HomeScreen.tsx';
 import { ConfirmationScreen } from './components/screens/ConfirmationScreen.tsx';
 import { AppointmentsScreen } from './components/screens/AppointmentsScreen.tsx';
 import { QueueScreen } from './components/screens/QueueScreen.tsx';
 import { ProfileScreen } from './components/screens/ProfileScreen.tsx';
+import { AdminScreen } from './components/screens/AdminScreen.tsx';
 import { BottomNav } from './components/navigation/BottomNav.tsx';
 import { LockScreenNotification } from './components/common/LockScreenNotification.tsx';
 import { BarberInfoModal } from './components/common/BarberInfoModal.tsx';
@@ -21,6 +23,8 @@ const AppContent: React.FC = () => {
     switch (screen) {
       case 'splash':
         return <SplashScreen />;
+      case 'auth':
+        return <AuthScreen />;
       case 'home':
         return <HomeScreen />;
       case 'confirmation':
@@ -31,6 +35,8 @@ const AppContent: React.FC = () => {
         return <QueueScreen />;
       case 'profile':
         return <ProfileScreen />;
+      case 'admin':
+        return <AdminScreen />;
       default:
         return <HomeScreen />;
     }

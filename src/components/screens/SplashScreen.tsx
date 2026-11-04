@@ -152,26 +152,19 @@ export const SplashScreen: React.FC = () => {
         </AnimatePresence>
       </div>
 
-      {/* Bottom CTA Area */}
+      {/* Bottom CTA Area - Only Get Started as requested */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.3, duration: 0.4 }}
-        className="relative z-10 p-6 pb-8 space-y-3 max-w-sm mx-auto w-full"
+        className="relative z-10 p-6 pb-9 max-w-sm mx-auto w-full"
       >
         <button
-          onClick={() => setScreen('home')}
+          onClick={() => setScreen('auth')}
           className="w-full py-4 px-6 bg-white hover:bg-slate-100 active:scale-[0.98] text-slate-950 text-base font-bold rounded-full shadow-2xl transition-all flex items-center justify-center gap-2 cursor-pointer"
         >
           <span>Get Started</span>
           <Sparkles className="w-4 h-4 text-amber-500" />
-        </button>
-
-        <button
-          onClick={() => setScreen('home')}
-          className="w-full py-2.5 text-center text-sm font-semibold text-white/80 hover:text-white transition-colors cursor-pointer"
-        >
-          Log In
         </button>
       </motion.div>
     </div>

@@ -32,7 +32,7 @@ export const QueueScreen: React.FC = () => {
   );
 
   return (
-    <div className="min-h-full pb-10 pt-safe pt-4 px-5 flex flex-col justify-between bg-white text-slate-900 select-none">
+    <div className="min-h-full pb-10 pt-8 px-5 flex flex-col justify-between bg-white text-slate-900 select-none">
       <div>
         {/* Top Header */}
         <div className="flex items-center justify-between py-2 mb-4">

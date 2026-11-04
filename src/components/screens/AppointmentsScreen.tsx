@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronRight, Clock, Users, ArrowRight } from 'lucide-react';
+import { ChevronRight, Clock, Users, ArrowRight, Hourglass, Shield, AlertCircle } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import { Appointment } from '../../types/index.ts';
 
@@ -15,11 +15,7 @@ export const AppointmentsScreen: React.FC = () => {
   const filteredAppointments = appointments.filter((a) => a.status === activeTab);
 
   return (
-    <div className="min-h-full pb-6 pt-safe pt-4 px-5 flex flex-col bg-white text-slate-900 select-none">
-      {/* Header */}
-      <h1 className="text-2xl font-black tracking-tight text-slate-950 mb-4">
-        My Appointments
-      </h1>
+    <div className="min-h-full pb-8 pt-8 px-5 flex flex-col bg-white text-slate-900 select-none">
 
       {/* Segmented Tab Bar */}
       <div className="flex items-center p-1 bg-slate-100/90 rounded-2xl mb-5">
@@ -48,69 +44,118 @@ export const AppointmentsScreen: React.FC = () => {
       {/* Appointment Card */}
       {filteredAppointments.length > 0 ? (
         <div className="space-y-4 mb-6">
-          {filteredAppointments.map((apt: Appointment) => (
-            <div
-              key={apt.id}
-              onClick={() => setScreen('queue')}
-              className="bg-white rounded-3xl p-4 border border-slate-100 shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:border-slate-300 transition-all cursor-pointer"
-            >
-              {/* Top Row: Date Badge + Barber info + Chevron */}
-              <div className="flex items-center gap-3.5 pb-3 border-b border-slate-100">
-                {/* Date Box */}
-                <div className="bg-slate-50 border border-slate-100 rounded-2xl px-3 py-2 flex flex-col items-center justify-center min-w-[54px] shrink-0">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                    {apt.dayAbbr}
-                  </span>
-                  <span className="text-lg font-black text-slate-900 leading-tight">
-                    {apt.dayNumber}
-                  </span>
-                  <span className="text-[10px] font-medium text-slate-400">
-                    {apt.monthAbbr}
-                  </span>
-                </div>
+          {filteredAppointments.map((apt: Appointment) => {
+            const isPending = apt.approvalStatus === 'pending';
+            const isDeclined = apt.approvalStatus === 'declined';
 
-                {/* Barber Info */}
-                <div className="flex items-center gap-3 flex-1 min-w-0">
-                  <div className="w-11 h-11 rounded-full overflow-hidden border border-slate-100 shrink-0 bg-slate-100">
-                    <img
-                      src={apt.barberAvatar}
-                      alt={apt.barberName}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
+            return (
+              <div
+                key={apt.id}
+                onClick={() => {
+                  if (apt.approvalStatus === 'accepted') {
+                    setScreen('queue');
+                  }
+                }}
+                className={`bg-white rounded-3xl p-4 border transition-all ${
+                  isPending
+                    ? 'border-amber-200/90 shadow-[0_2px_12px_rgba(245,158,11,0.06)]'
+                    : isDeclined
+                    ? 'border-red-200 opacity-75'
+                    : 'border-slate-100 shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:border-slate-300 cursor-pointer'
+                }`}
+              >
+                {/* Top Row: Date Badge + Barber info + Status Badge */}
+                <div className="flex items-center gap-3.5 pb-3 border-b border-slate-100">
+                  {/* Date Box */}
+                  <div className="bg-slate-50 border border-slate-100 rounded-2xl px-3 py-2 flex flex-col items-center justify-center min-w-[54px] shrink-0">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                      {apt.dayAbbr}
+                    </span>
+                    <span className="text-lg font-black text-slate-900 leading-tight">
+                      {apt.dayNumber}
+                    </span>
+                    <span className="text-[10px] font-medium text-slate-400">
+                      {apt.monthAbbr}
+                    </span>
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <h3 className="text-sm font-bold text-slate-900 truncate">
-                      {apt.barberName}
-                    </h3>
-                    <p className="text-xs text-slate-400 truncate">
-                      {apt.barberRole}
-                    </p>
-                    <div className="flex items-center gap-1 text-[11px] font-bold text-slate-800 mt-0.5">
-                      <span className="text-amber-400">★</span>
-                      <span>{apt.barberRating}</span>
+
+                  {/* Barber Info */}
+                  <div className="flex items-center gap-3 flex-1 min-w-0">
+                    <div className="w-11 h-11 rounded-full overflow-hidden border border-slate-100 shrink-0 bg-slate-100">
+                      <img
+                        src={apt.barberAvatar}
+                        alt={apt.barberName}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <h3 className="text-sm font-bold text-slate-900 truncate">
+                          {apt.barberName}
+                        </h3>
+                        {isPending && (
+                          <span className="bg-amber-100 text-amber-900 text-[9px] font-black px-1.5 py-0.5 rounded-full shrink-0">
+                            Pending
+                          </span>
+                        )}
+                        {isDeclined && (
+                          <span className="bg-red-100 text-red-900 text-[9px] font-black px-1.5 py-0.5 rounded-full shrink-0">
+                            Declined
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-400 truncate">
+                        {apt.serviceName || apt.barberRole}
+                      </p>
+                      <div className="flex items-center gap-1 text-[11px] font-bold text-slate-800 mt-0.5">
+                        <span className="text-amber-400">★</span>
+                        <span>{apt.barberRating}</span>
+                      </div>
                     </div>
                   </div>
+
+                  {/* Action or Chevron */}
+                  {apt.approvalStatus === 'accepted' ? (
+                    <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />
+                  ) : isPending ? (
+                    <Hourglass className="w-4 h-4 text-amber-500 shrink-0 animate-pulse" />
+                  ) : null}
                 </div>
 
-                {/* Chevron */}
-                <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />
+                {/* Bottom Row: Time + Status Details */}
+                <div className="flex items-center justify-between pt-3 text-xs">
+                  <div className="flex items-center gap-1.5 font-semibold text-slate-600">
+                    <Clock className="w-3.5 h-3.5 text-slate-400" />
+                    <span>{apt.timeSlot}</span>
+                  </div>
+
+                  {isPending ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setScreen('admin');
+                      }}
+                      className="flex items-center gap-1 text-amber-700 font-bold hover:underline cursor-pointer"
+                    >
+                      <span>Awaiting approval</span>
+                      <Shield className="w-3 h-3 text-amber-600" />
+                    </button>
+                  ) : isDeclined ? (
+                    <span className="text-red-600 font-semibold">
+                      Declined: {apt.declineReason || 'Barber unavailable'}
+                    </span>
+                  ) : (
+                    <div className="flex items-center gap-1.5 font-bold text-slate-900">
+                      <Users className="w-3.5 h-3.5 text-slate-400" />
+                      <span>#{apt.queuePosition} in queue</span>
+                    </div>
+                  )}
+                </div>
               </div>
-
-              {/* Bottom Row: Time + Queue Status */}
-              <div className="flex items-center justify-between pt-3 text-xs">
-                <div className="flex items-center gap-1.5 font-semibold text-slate-600">
-                  <Clock className="w-3.5 h-3.5 text-slate-400" />
-                  <span>{apt.timeSlot}</span>
-                </div>
-
-                <div className="flex items-center gap-1.5 font-bold text-slate-900">
-                  <Users className="w-3.5 h-3.5 text-slate-400" />
-                  <span>#{apt.queuePosition} in queue</span>
-                </div>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <div className="p-8 text-center bg-slate-50 rounded-3xl border border-slate-100 mb-6">

@@ -1,12 +1,16 @@
 export type ScreenType =
   | 'splash'
+  | 'auth'
   | 'home'
   | 'confirmation'
   | 'appointments'
   | 'queue'
-  | 'profile';
+  | 'profile'
+  | 'admin';
 
 export type AppointmentsTab = 'upcoming' | 'past';
+
+export type ApprovalStatus = 'pending' | 'accepted' | 'declined';
 
 export interface Barber {
   id: string;
@@ -47,6 +51,13 @@ export interface Appointment {
   timeSlot: string;
   queuePosition: number;
   status: 'upcoming' | 'past';
+  approvalStatus: ApprovalStatus;
+  clientName: string;
+  clientPhone?: string;
+  clientEmail?: string;
+  serviceName?: string;
+  requestedAt?: string;
+  declineReason?: string;
 }
 
 export interface QueueEntry {
@@ -64,4 +75,20 @@ export interface UserProfile {
   phone: string;
   avatarInitial: string;
   avatarImage?: string;
+}
+
+export type DayKey = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
+
+export interface WorkingDayConfig {
+  dayKey: DayKey;
+  name: string;
+  enabled: boolean;
+  startTime: string;
+  endTime: string;
+}
+
+export interface DailyCapacityConfig {
+  maxClientsPerDay: number;
+  autoCloseWhenFull: boolean;
+  slotDurationMinutes: number;
 }

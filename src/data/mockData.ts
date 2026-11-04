@@ -1,11 +1,19 @@
-import { Barber, DayOption, TimeSlot, Appointment, QueueEntry, UserProfile } from '../types/index.ts';
+import {
+  Barber,
+  DayOption,
+  TimeSlot,
+  Appointment,
+  QueueEntry,
+  UserProfile,
+  WorkingDayConfig,
+  DailyCapacityConfig,
+} from '../types/index.ts';
 
 export const INITIAL_USER: UserProfile = {
   name: 'Assem',
   email: 'atoutassem@gmail.com',
   phone: '+1 (555) 382-9910',
   avatarInitial: 'A',
-  // Can use styled monogram or avatar
 };
 
 export const BARBERS: Barber[] = [
@@ -51,7 +59,7 @@ export const DAYS_LIST: DayOption[] = [
   { dayOfWeek: 'THU', dayNumber: 16, month: 'Oct', fullDate: 'Thursday, 16 Oct 2025', isAvailable: true },
   { dayOfWeek: 'FRI', dayNumber: 17, month: 'Oct', fullDate: 'Friday, 17 Oct 2025', isAvailable: true },
   { dayOfWeek: 'SAT', dayNumber: 18, month: 'Oct', fullDate: 'Saturday, 18 Oct 2025', isAvailable: true },
-  { dayOfWeek: 'SUN', dayNumber: 19, month: 'Oct', fullDate: 'Sunday, 19 Oct 2025', isAvailable: true },
+  { dayOfWeek: 'SUN', dayNumber: 19, month: 'Oct', fullDate: 'Sunday, 19 Oct 2025', isAvailable: false },
 ];
 
 export const TIME_SLOTS: TimeSlot[] = [
@@ -64,6 +72,22 @@ export const TIME_SLOTS: TimeSlot[] = [
   { time: '16:00', available: true },
   { time: '17:00', available: true },
 ];
+
+export const INITIAL_WORKING_DAYS: WorkingDayConfig[] = [
+  { dayKey: 'MON', name: 'Monday', enabled: true, startTime: '09:00', endTime: '18:00' },
+  { dayKey: 'TUE', name: 'Tuesday', enabled: true, startTime: '09:00', endTime: '18:00' },
+  { dayKey: 'WED', name: 'Wednesday', enabled: true, startTime: '09:00', endTime: '19:00' },
+  { dayKey: 'THU', name: 'Thursday', enabled: true, startTime: '09:00', endTime: '19:00' },
+  { dayKey: 'FRI', name: 'Friday', enabled: true, startTime: '09:00', endTime: '20:00' },
+  { dayKey: 'SAT', name: 'Saturday', enabled: true, startTime: '09:00', endTime: '20:00' },
+  { dayKey: 'SUN', name: 'Sunday', enabled: false, startTime: '10:00', endTime: '16:00' },
+];
+
+export const INITIAL_CAPACITY_CONFIG: DailyCapacityConfig = {
+  maxClientsPerDay: 10,
+  autoCloseWhenFull: true,
+  slotDurationMinutes: 30,
+};
 
 export const INITIAL_APPOINTMENTS: Appointment[] = [
   {
@@ -80,6 +104,54 @@ export const INITIAL_APPOINTMENTS: Appointment[] = [
     timeSlot: '10:00 AM',
     queuePosition: 3,
     status: 'upcoming',
+    approvalStatus: 'accepted',
+    clientName: 'Assem',
+    clientPhone: '+1 (555) 382-9910',
+    clientEmail: 'atoutassem@gmail.com',
+    serviceName: 'Skin Fade & Beard Sculpting',
+    requestedAt: 'Yesterday, 14:20',
+  },
+  {
+    id: 'apt_pending_201',
+    barberId: 'yassine',
+    barberName: 'Yassine',
+    barberRole: 'Senior Barber',
+    barberAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=260&h=260',
+    barberRating: 4.9,
+    dateString: 'Thursday, 16 Oct 2025',
+    dayAbbr: 'THU',
+    dayNumber: 16,
+    monthAbbr: 'Oct',
+    timeSlot: '11:00 AM',
+    queuePosition: 4,
+    status: 'upcoming',
+    approvalStatus: 'pending',
+    clientName: 'Tariq H.',
+    clientPhone: '+1 (555) 890-4412',
+    clientEmail: 'tariq.h@example.com',
+    serviceName: 'Classic Cut & Wash',
+    requestedAt: '10 mins ago',
+  },
+  {
+    id: 'apt_pending_202',
+    barberId: 'yassine',
+    barberName: 'Yassine',
+    barberRole: 'Senior Barber',
+    barberAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=260&h=260',
+    barberRating: 4.9,
+    dateString: 'Friday, 17 Oct 2025',
+    dayAbbr: 'FRI',
+    dayNumber: 17,
+    monthAbbr: 'Oct',
+    timeSlot: '14:00 PM',
+    queuePosition: 5,
+    status: 'upcoming',
+    approvalStatus: 'pending',
+    clientName: 'Marcus L.',
+    clientPhone: '+1 (555) 671-2098',
+    clientEmail: 'marcus.l@example.com',
+    serviceName: 'Hot Towel Shave & Styling',
+    requestedAt: '25 mins ago',
   },
   {
     id: 'apt_past_1',
@@ -95,6 +167,9 @@ export const INITIAL_APPOINTMENTS: Appointment[] = [
     timeSlot: '11:00 AM',
     queuePosition: 2,
     status: 'past',
+    approvalStatus: 'accepted',
+    clientName: 'Assem',
+    serviceName: 'Taper Fade',
   },
 ];
 
