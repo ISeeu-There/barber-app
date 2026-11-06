@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import { ChevronRight, Clock, Users, ArrowRight, Hourglass, Shield, AlertCircle } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import { Appointment } from '../../types/index.ts';
@@ -15,25 +16,37 @@ export const AppointmentsScreen: React.FC = () => {
   const filteredAppointments = appointments.filter((a) => a.status === activeTab);
 
   return (
-    <div className="min-h-full pb-8 pt-8 px-5 flex flex-col bg-white text-slate-900 select-none">
+    <div className="min-h-full pb-8 pt-8 px-4 sm:px-5 flex flex-col bg-white text-slate-900 select-none">
 
-      {/* Segmented Tab Bar */}
-      <div className="flex items-center p-1 bg-slate-100/90 rounded-2xl mb-5">
+      {/* Segmented Tab Bar with Horizontal Sliding Pill */}
+      <div className="relative flex items-center p-1 bg-slate-100/90 rounded-2xl mb-5 shrink-0 h-11 overflow-hidden select-none">
+        {/* Strictly Horizontal Sliding Pill */}
+        <motion.div
+          className="absolute top-1 bottom-1 rounded-xl bg-slate-950 shadow-xs pointer-events-none"
+          initial={false}
+          animate={{
+            left: activeTab === 'upcoming' ? '4px' : 'calc(50% + 2px)',
+            width: 'calc(50% - 6px)',
+          }}
+          transition={{ type: 'spring', stiffness: 500, damping: 38, mass: 0.8 }}
+        />
         <button
+          type="button"
           onClick={() => setActiveTab('upcoming')}
-          className={`flex-1 py-2.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
+          className={`relative z-10 flex-1 h-full text-xs font-bold rounded-xl transition-colors flex items-center justify-center cursor-pointer select-none ${
             activeTab === 'upcoming'
-              ? 'bg-slate-950 text-white shadow-sm'
+              ? 'text-white'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
           Upcoming
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab('past')}
-          className={`flex-1 py-2.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
+          className={`relative z-10 flex-1 h-full text-xs font-bold rounded-xl transition-colors flex items-center justify-center cursor-pointer select-none ${
             activeTab === 'past'
-              ? 'bg-slate-950 text-white shadow-sm'
+              ? 'text-white'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >

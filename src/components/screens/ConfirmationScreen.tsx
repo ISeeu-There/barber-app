@@ -136,7 +136,7 @@ export const ConfirmationScreen: React.FC = () => {
       </div>
 
       {/* Action Buttons */}
-      <div className="mt-8 space-y-2.5">
+      <div className="mt-6 mb-3 space-y-2.5">
         <button
           onClick={() => setScreen('appointments')}
           className="w-full py-4 px-6 bg-slate-950 hover:bg-slate-900 active:scale-[0.98] text-white font-bold text-sm rounded-2xl shadow-xl shadow-slate-900/10 transition-all flex items-center justify-center cursor-pointer"

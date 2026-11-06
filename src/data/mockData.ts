@@ -14,6 +14,7 @@ export const INITIAL_USER: UserProfile = {
   email: 'atoutassem@gmail.com',
   phone: '+1 (555) 382-9910',
   avatarInitial: 'A',
+  avatarImage: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=240&h=240',
 };
 
 export const BARBERS: Barber[] = [

@@ -34,15 +34,19 @@ export const HomeScreen: React.FC = () => {
         {/* Profile Avatar Trigger */}
         <button
           onClick={() => setScreen('profile')}
-          className="relative w-11 h-11 rounded-full overflow-hidden border-2 border-slate-100 hover:border-slate-300 transition-all focus:outline-none cursor-pointer"
+          className="relative w-11 h-11 rounded-full overflow-hidden border-2 border-slate-200 hover:border-slate-400 transition-all focus:outline-none cursor-pointer flex items-center justify-center bg-slate-950 text-white font-bold shrink-0"
           aria-label="View user profile"
         >
-          <img
-            src="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=120&h=120"
-            alt={user.name}
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover"
-          />
+          {user.avatarImage ? (
+            <img
+              src={user.avatarImage}
+              alt={user.name}
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <span className="text-base font-black text-white">{user.avatarInitial}</span>
+          )}
         </button>
       </header>
 
@@ -160,7 +164,7 @@ export const HomeScreen: React.FC = () => {
       </section>
 
       {/* Primary Action Button */}
-      <div className="mt-2">
+      <div className="mt-4 mb-3">
         <button
           type="button"
           onClick={bookCurrentAppointment}

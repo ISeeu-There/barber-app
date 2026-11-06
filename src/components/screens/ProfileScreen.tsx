@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   Settings,
   HelpCircle,
@@ -13,9 +13,36 @@ import {
   AlertCircle,
   X,
   Sparkles,
+  Camera,
+  Upload,
+  Trash2,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useApp } from '../../context/AppContext.tsx';
+
+const PRESET_AVATARS = [
+  {
+    id: 'avatar-1',
+    label: 'Modern Fade',
+    url: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=240&h=240',
+  },
+  {
+    id: 'avatar-2',
+    label: 'Clean Cut',
+    url: 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?auto=format&fit=crop&q=80&w=240&h=240',
+  },
+  {
+    id: 'avatar-3',
+    label: 'Classic Style',
+    url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=240&h=240',
+  },
+  {
+    id: 'avatar-4',
+    label: 'Studio Barber',
+    url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=240&h=240',
+  },
+];
 
 export const ProfileScreen: React.FC = () => {
   const {
@@ -28,8 +55,8 @@ export const ProfileScreen: React.FC = () => {
 
   const [activeModal, setActiveModal] = useState<'settings' | 'help' | 'about' | null>(null);
 
-  // Settings state
-  const [settingsTab, setSettingsTab] = useState<'name' | 'password'>('name');
+  // Settings state: photo, name, or password
+  const [settingsTab, setSettingsTab] = useState<'photo' | 'name' | 'password'>('photo');
   const [editName, setEditName] = useState(user.name);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -40,7 +67,9 @@ export const ProfileScreen: React.FC = () => {
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [settingsSuccess, setSettingsSuccess] = useState<string | null>(null);
 
-  const openSettings = (initialTab: 'name' | 'password' = 'name') => {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const openSettings = (initialTab: 'photo' | 'name' | 'password' = 'photo') => {
     setEditName(user.name);
     setCurrentPassword('');
     setNewPassword('');
@@ -49,6 +78,37 @@ export const ProfileScreen: React.FC = () => {
     setSettingsSuccess(null);
     setSettingsTab(initialTab);
     setActiveModal('settings');
+  };
+
+  const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setSettingsError('Please select a valid image file (PNG, JPG, JPEG, WEBP).');
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setSettingsError('Image file is too large (maximum 5MB).');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const dataUrl = event.target?.result as string;
+      if (dataUrl) {
+        setUser((prev) => ({
+          ...prev,
+          avatarImage: dataUrl,
+        }));
+        setSettingsError(null);
+        setSettingsSuccess('Profile photo uploaded and updated! 📸');
+        setNotificationToast('Profile picture updated successfully.');
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
   };
 
   const handleSaveName = (e: React.FormEvent) => {
@@ -88,7 +148,6 @@ export const ProfileScreen: React.FC = () => {
       return;
     }
 
-    // Success simulation
     setSettingsSuccess('Password changed successfully! 🔒');
     setNotificationToast('Your password has been updated.');
     setCurrentPassword('');
@@ -104,10 +163,30 @@ export const ProfileScreen: React.FC = () => {
   return (
     <div className="min-h-full pb-8 pt-11 px-5 flex flex-col justify-between bg-white text-slate-900 select-none">
       <div>
-        {/* User Card */}
+        {/* User Card with Interactive Avatar */}
         <div className="flex flex-col items-center text-center mb-8">
-          <div className="w-20 h-20 rounded-full bg-slate-950 text-white flex items-center justify-center text-3xl font-black shadow-lg shadow-slate-950/20 mb-3 border-2 border-slate-900">
-            {user.avatarInitial}
+          <div
+            onClick={() => openSettings('photo')}
+            className="relative group cursor-pointer"
+            role="button"
+            tabIndex={0}
+            aria-label="Change profile photo"
+          >
+            <div className="w-20 h-20 rounded-full bg-slate-950 text-white flex items-center justify-center text-3xl font-black shadow-lg shadow-slate-950/20 mb-3 border-2 border-slate-900 overflow-hidden group-hover:ring-2 group-hover:ring-amber-400 transition-all">
+              {user.avatarImage ? (
+                <img
+                  src={user.avatarImage}
+                  alt={user.name}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span>{user.avatarInitial}</span>
+              )}
+            </div>
+            {/* Camera badge overlay */}
+            <div className="absolute bottom-3 right-0 w-7 h-7 rounded-full bg-slate-950 text-white border-2 border-white flex items-center justify-center shadow-md group-hover:scale-110 transition-transform">
+              <Camera className="w-3.5 h-3.5 text-amber-400" />
+            </div>
           </div>
           <h2 className="text-xl font-black tracking-tight text-slate-900">
             {user.name}
@@ -121,16 +200,21 @@ export const ProfileScreen: React.FC = () => {
         <div className="bg-white rounded-3xl border border-slate-100 shadow-[0_2px_12px_rgba(0,0,0,0.03)] divide-y divide-slate-100/90 overflow-hidden mb-6">
           {/* Account Settings */}
           <button
-            onClick={() => openSettings('name')}
+            onClick={() => openSettings('photo')}
             className="w-full flex items-center justify-between p-4 hover:bg-slate-50 transition-colors text-left cursor-pointer"
           >
             <div className="flex items-center gap-3.5">
               <div className="w-8 h-8 rounded-xl bg-slate-100 flex items-center justify-center text-slate-700 shrink-0">
                 <Settings className="w-4 h-4" />
               </div>
-              <span className="text-xs sm:text-sm font-bold text-slate-900">
-                Account Settings
-              </span>
+              <div>
+                <span className="text-xs sm:text-sm font-bold text-slate-900 block">
+                  Account Settings
+                </span>
+                <span className="text-[11px] text-slate-400 font-medium">
+                  Photo, name & password
+                </span>
+              </div>
             </div>
             <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
           </button>
@@ -228,7 +312,7 @@ export const ProfileScreen: React.FC = () => {
                       Account Settings
                     </h3>
                     <p className="text-[11px] text-slate-400 font-medium">
-                      Manage your name and credentials
+                      Manage photo, name and credentials
                     </p>
                   </div>
                 </div>
@@ -243,8 +327,40 @@ export const ProfileScreen: React.FC = () => {
                 </button>
               </div>
 
-              {/* Segmented Switcher: [ Change Name | Change Password ] */}
-              <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100/90 rounded-2xl mb-4 relative">
+              {/* Segmented Switcher: [ Photo | Name | Password ] */}
+              <div className="relative p-1 bg-slate-100/90 rounded-2xl mb-4 flex items-center select-none overflow-hidden shrink-0 h-11 w-full">
+                {/* Single Horizontal Sliding Active Pill - Strictly Left & Right Animation */}
+                <motion.div
+                  className="absolute top-1 bottom-1 rounded-xl bg-slate-950 shadow-xs pointer-events-none"
+                  initial={false}
+                  animate={{
+                    left: `calc(4px + ${
+                      settingsTab === 'photo' ? 0 : settingsTab === 'name' ? 1 : 2
+                    } * ((100% - 8px) / 3))`,
+                    width: 'calc((100% - 8px) / 3)',
+                  }}
+                  transition={{
+                    type: 'spring',
+                    stiffness: 500,
+                    damping: 38,
+                    mass: 0.8,
+                  }}
+                />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSettingsTab('photo');
+                    setSettingsError(null);
+                    setSettingsSuccess(null);
+                  }}
+                  className={`relative z-10 flex-1 h-full text-xs font-bold rounded-xl transition-colors flex items-center justify-center cursor-pointer select-none ${
+                    settingsTab === 'photo' ? 'text-white' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Photo
+                </button>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -252,18 +368,11 @@ export const ProfileScreen: React.FC = () => {
                     setSettingsError(null);
                     setSettingsSuccess(null);
                   }}
-                  className={`relative py-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center cursor-pointer select-none ${
+                  className={`relative z-10 flex-1 h-full text-xs font-bold rounded-xl transition-colors flex items-center justify-center cursor-pointer select-none ${
                     settingsTab === 'name' ? 'text-white' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  {settingsTab === 'name' && (
-                    <motion.div
-                      layoutId="activeSettingsTabPill"
-                      className="absolute inset-0 bg-slate-950 rounded-xl shadow-xs"
-                      transition={{ type: 'spring' as const, stiffness: 450, damping: 32 }}
-                    />
-                  )}
-                  <span className="relative z-10">User Name</span>
+                  Name
                 </button>
 
                 <button
@@ -273,18 +382,11 @@ export const ProfileScreen: React.FC = () => {
                     setSettingsError(null);
                     setSettingsSuccess(null);
                   }}
-                  className={`relative py-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center cursor-pointer select-none ${
+                  className={`relative z-10 flex-1 h-full text-xs font-bold rounded-xl transition-colors flex items-center justify-center cursor-pointer select-none ${
                     settingsTab === 'password' ? 'text-white' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  {settingsTab === 'password' && (
-                    <motion.div
-                      layoutId="activeSettingsTabPill"
-                      className="absolute inset-0 bg-slate-950 rounded-xl shadow-xs"
-                      transition={{ type: 'spring' as const, stiffness: 450, damping: 32 }}
-                    />
-                  )}
-                  <span className="relative z-10">Password</span>
+                  Password
                 </button>
               </div>
 
@@ -303,7 +405,126 @@ export const ProfileScreen: React.FC = () => {
                 </div>
               )}
 
-              {/* Tab 1: Edit User Name Form */}
+              {/* Tab 1: Profile Photo Upload */}
+              {settingsTab === 'photo' && (
+                <div className="space-y-4">
+                  {/* Big Avatar Preview */}
+                  <div className="flex flex-col items-center text-center">
+                    <div className="relative group">
+                      <div className="w-24 h-24 rounded-full overflow-hidden bg-slate-950 text-white flex items-center justify-center text-3xl font-black shadow-lg shadow-slate-950/20 border-4 border-white ring-2 ring-slate-200">
+                        {user.avatarImage ? (
+                          <img
+                            src={user.avatarImage}
+                            alt={user.name}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span>{user.avatarInitial}</span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-slate-950 hover:bg-slate-800 text-white border-2 border-white flex items-center justify-center shadow-md cursor-pointer transition-transform active:scale-90"
+                        aria-label="Upload picture"
+                      >
+                        <Camera className="w-4 h-4 text-amber-400" />
+                      </button>
+                    </div>
+
+                    <p className="text-xs font-semibold text-slate-600 mt-2">
+                      Upload from phone or computer
+                    </p>
+                    <span className="text-[10px] text-slate-400">
+                      Supports PNG, JPG, JPEG, WEBP up to 5MB
+                    </span>
+                  </div>
+
+                  {/* Hidden file input */}
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleImageFileChange}
+                    className="hidden"
+                  />
+
+                  {/* Primary Upload Button */}
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="w-full h-11 bg-slate-950 hover:bg-slate-900 active:scale-[0.98] text-white font-bold text-xs sm:text-sm rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md shadow-slate-950/10"
+                  >
+                    <Upload className="w-4 h-4 text-amber-400" />
+                    <span>Upload Picture from Device</span>
+                  </button>
+
+                  {/* Preset Avatar Selection */}
+                  <div className="pt-2 border-t border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-500 block mb-2 text-center uppercase tracking-wider">
+                      Or pick a preset avatar
+                    </span>
+                    <div className="grid grid-cols-4 gap-2">
+                      {PRESET_AVATARS.map((preset) => {
+                        const isSelected = user.avatarImage === preset.url;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            onClick={() => {
+                              setUser((prev) => ({
+                                ...prev,
+                                avatarImage: preset.url,
+                              }));
+                              setSettingsError(null);
+                              setSettingsSuccess('Preset photo applied!');
+                              setNotificationToast('Preset avatar selected.');
+                            }}
+                            className={`relative rounded-2xl overflow-hidden aspect-square border-2 transition-all cursor-pointer ${
+                              isSelected
+                                ? 'border-amber-400 ring-2 ring-amber-400/30 scale-105'
+                                : 'border-slate-200 hover:border-slate-400 hover:scale-102'
+                            }`}
+                            title={preset.label}
+                          >
+                            <img
+                              src={preset.url}
+                              alt={preset.label}
+                              className="w-full h-full object-cover"
+                            />
+                            {isSelected && (
+                              <div className="absolute inset-0 bg-slate-950/30 flex items-center justify-center">
+                                <Check className="w-4 h-4 text-white stroke-[3]" />
+                              </div>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Remove Photo */}
+                  {user.avatarImage && (
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUser((prev) => ({ ...prev, avatarImage: undefined }));
+                          setSettingsError(null);
+                          setSettingsSuccess('Profile photo removed. Initial avatar restored.');
+                          setNotificationToast('Profile picture removed.');
+                        }}
+                        className="w-full py-2.5 text-xs font-bold text-red-600 hover:bg-red-50 rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Remove Photo (Use Letter Initial)</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Tab 2: Edit User Name Form */}
               {settingsTab === 'name' && (
                 <form onSubmit={handleSaveName} className="space-y-3.5">
                   <div className="space-y-1.5">
@@ -352,7 +573,7 @@ export const ProfileScreen: React.FC = () => {
                 </form>
               )}
 
-              {/* Tab 2: Change Password Form */}
+              {/* Tab 3: Change Password Form */}
               {settingsTab === 'password' && (
                 <form onSubmit={handleUpdatePassword} className="space-y-3">
                   {/* Current Password */}

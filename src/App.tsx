@@ -52,6 +52,11 @@ const AppContent: React.FC = () => {
 
         {/* Bottom Nav pinned inside the mobile frame */}
         {showBottomNav && <BottomNav />}
+
+        {/* Clean bottom spacing on screens without bottom nav */}
+        {!showBottomNav && screen !== 'splash' && (
+          <div className="w-full bg-white h-5 shrink-0 z-20" />
+        )}
       </div>
 
       {/* Global Interactive Overlays */}
