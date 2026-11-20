@@ -1,16 +1,42 @@
 import { Router } from 'express';
-import { authRouter } from './routes/auth.routes.ts';
-import { barbersRouter } from './routes/barbers.routes.ts';
-import { appointmentsRouter } from './routes/appointments.routes.ts';
-import { queueRouter } from './routes/queue.routes.ts';
+import mongoose from 'mongoose';
+import swaggerUi from 'swagger-ui-express';
+import { authRouter } from './modules/auth/auth.routes.ts';
+import { usersRouter } from './modules/users/user.routes.ts';
+import { barbersRouter } from './modules/barbers/barber.routes.ts';
+import { appointmentsRouter } from './modules/appointments/appointment.routes.ts';
+import { queueRouter } from './modules/queue/queue.routes.ts';
+import { notificationsRouter } from './modules/notifications/notification.routes.ts';
+import { adminRouter } from './modules/admin/admin.routes.ts';
+import { eventsRouter } from './infrastructure/events/sse.routes.ts';
+import { openApiSpec } from './core/docs/openapi.ts';
+import { getDatabaseMode } from './core/database/connection.ts';
 
 export const apiRouter = Router();
 
 apiRouter.use('/auth', authRouter);
+apiRouter.use('/users', usersRouter);
 apiRouter.use('/barbers', barbersRouter);
 apiRouter.use('/appointments', appointmentsRouter);
 apiRouter.use('/queue', queueRouter);
+apiRouter.use('/notifications', notificationsRouter);
+apiRouter.use('/admin', adminRouter);
+apiRouter.use('/events', eventsRouter);
 
-apiRouter.get('/health', (req, res) => {
-  res.json({ status: 'ok', service: 'Barberly API', timestamp: new Date().toISOString() });
+apiRouter.get('/docs.json', (_req, res) => {
+  res.json(openApiSpec);
+});
+apiRouter.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec));
+
+apiRouter.get('/health', (_req, res) => {
+  const readyState = mongoose.connection.readyState;
+  res.json({
+    status: readyState === 1 ? 'ok' : 'degraded',
+    service: 'Barberly API',
+    database: {
+      connected: readyState === 1,
+      mode: getDatabaseMode(),
+    },
+    timestamp: new Date().toISOString(),
+  });
 });

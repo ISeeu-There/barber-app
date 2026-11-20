@@ -18,27 +18,23 @@ import {
 } from '../../utils/dateUtils.ts';
 
 export const SelectDayPicker: React.FC = () => {
-  const { selectedDay, setSelectedDay, workingDays, selectedBarber, setNotificationToast } = useApp();
+  const { selectedDay, setSelectedDay, selectedBarber, availabilityMap, setNotificationToast } =
+    useApp();
 
   const [isOpen, setIsOpen] = useState(false);
   const today = getTodayDate();
 
-  // Calendar month/year navigation state
   const [currentYear, setCurrentYear] = useState<number>(today.getFullYear());
   const [currentMonth, setCurrentMonth] = useState<number>(today.getMonth());
   const [monthDirection, setMonthDirection] = useState<'left' | 'right'>('right');
 
-  // Generate 45 upcoming days from today for smooth drag browsing
-  const [allUpcomingDays] = useState<DayOption[]>(() => generateUpcomingDays(today, 45));
+  const [allUpcomingDays] = useState<DayOption[]>(() => generateUpcomingDays(today, 35));
 
   const containerRef = useRef<HTMLDivElement>(null);
   const dragTrackRef = useRef<HTMLDivElement>(null);
-
-  // Drag position control with Motion value
   const x = useMotionValue(0);
-  const [maxDragLeft, setMaxDragLeft] = useState(-1800);
+  const [maxDragLeft, setMaxDragLeft] = useState(-1400);
 
-  // Measure track width and container width to set precise drag constraints
   useEffect(() => {
     const updateConstraints = () => {
       if (containerRef.current && dragTrackRef.current) {
@@ -48,19 +44,16 @@ export const SelectDayPicker: React.FC = () => {
         setMaxDragLeft(-maxScroll);
       }
     };
-
     updateConstraints();
     window.addEventListener('resize', updateConstraints);
     return () => window.removeEventListener('resize', updateConstraints);
   }, [allUpcomingDays, isOpen]);
 
-  // Center selected day in the drag track smoothly
   const scrollToDayIndex = (index: number) => {
     if (!containerRef.current) return;
-    const itemWidth = 58; // min-w 52 + gap 6
+    const itemWidth = 60;
     const containerWidth = containerRef.current.offsetWidth;
     const targetOffset = -(index * itemWidth - containerWidth / 2 + itemWidth / 2);
-    // Clamp within drag constraints
     const clampedOffset = Math.min(0, Math.max(maxDragLeft, targetOffset));
     animate(x, clampedOffset, {
       type: 'spring',
@@ -69,38 +62,51 @@ export const SelectDayPicker: React.FC = () => {
     });
   };
 
-  const handleSelectDay = (day: DayOption, index: number) => {
-    const dayConfig = workingDays.find((w) => w.dayKey === day.dayOfWeek);
-    if (dayConfig && !dayConfig.enabled) {
+  const getDayAvailability = (day: DayOption) => {
+    const avail = availabilityMap[day.dateKey];
+    if (avail) return avail;
+    const wd = selectedBarber?.workingDays.find((w) => w.dayKey === day.dayOfWeek);
+    const isOffDay = wd ? !wd.enabled : false;
+    return {
+      dateKey: day.dateKey,
+      dayOfWeek: day.dayOfWeek,
+      isAvailable: !isOffDay,
+      isOffDay,
+      isFull: false,
+      maxCapacity: selectedBarber?.capacityConfig.maxClientsPerDay ?? 15,
+      bookedCount: 0,
+      remainingSpots: selectedBarber?.capacityConfig.maxClientsPerDay ?? 15,
+      reason: isOffDay ? `${selectedBarber?.name || 'Barber'} is off on ${day.dayOfWeek}` : undefined,
+    };
+  };
+
+  const handleSelectDay = (day: DayOption, index?: number) => {
+    const avail = getDayAvailability(day);
+    if (!avail.isAvailable) {
       setNotificationToast(
-        `${selectedBarber.name} is off on ${dayConfig.name}s. Please pick an active working day.`
+        avail.reason ||
+          (avail.isFull
+            ? `Daily capacity reached for ${day.month} ${day.dayNumber}.`
+            : `${selectedBarber?.name || 'Barber'} is off on ${day.dayOfWeek}.`)
       );
       return;
     }
     setSelectedDay(day);
-    scrollToDayIndex(index);
+    if (typeof index === 'number') scrollToDayIndex(index);
   };
 
   const handleQuickSelect = (offsetDays: number) => {
     const target = new Date(today);
     target.setDate(target.getDate() + offsetDays);
     const dayOpt = createDayOption(target, true);
-    setSelectedDay(dayOpt);
+    const targetIndex = allUpcomingDays.findIndex((d) => d.dateKey === dayOpt.dateKey);
+    handleSelectDay(dayOpt, targetIndex !== -1 ? targetIndex : undefined);
     setCurrentYear(target.getFullYear());
     setCurrentMonth(target.getMonth());
-
-    const targetIndex = allUpcomingDays.findIndex(
-      (d) => d.dayNumber === dayOpt.dayNumber && d.month === dayOpt.month
-    );
-    if (targetIndex !== -1) {
-      scrollToDayIndex(targetIndex);
-    }
   };
 
   const handlePrevMonth = () => {
-    if (currentYear === today.getFullYear() && currentMonth <= today.getMonth()) {
-      return;
-    }
+    if (currentYear === today.getFullYear() && currentMonth <= today.getMonth()) return;
     setMonthDirection('left');
     if (currentMonth === 0) {
       setCurrentMonth(11);
@@ -123,22 +129,12 @@ export const SelectDayPicker: React.FC = () => {
   const isPrevMonthDisabled =
     currentYear === today.getFullYear() && currentMonth <= today.getMonth();
 
-  // Check if a day option matches the selected day
-  const isSelected = (day: DayOption) => {
-    return (
-      day.dayNumber === selectedDay.dayNumber &&
-      day.month === selectedDay.month
-    );
-  };
-
-  // Calendar cells for current viewed month
+  const isSelected = (day: DayOption) => day.dateKey === selectedDay.dateKey;
   const calendarCells = generateMonthGrid(currentYear, currentMonth, today);
+  const chosenAvail = getDayAvailability(selectedDay);
 
   const monthVariants = {
-    enter: (direction: 'left' | 'right') => ({
-      x: direction === 'right' ? 40 : -40,
-      opacity: 0,
-    }),
+    enter: (direction: 'left' | 'right') => ({ x: direction === 'right' ? 40 : -40, opacity: 0 }),
     center: {
       x: 0,
       opacity: 1,
@@ -155,24 +151,23 @@ export const SelectDayPicker: React.FC = () => {
   };
 
   return (
-    <div className="mb-6">
-      {/* Header Row */}
+    <div className="mb-5">
       <div className="flex items-center justify-between mb-2">
-        <div className="flex items-center gap-1.5">
-          <h2 className="text-base font-extrabold text-slate-900 tracking-tight">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <h2 className="text-base font-extrabold text-slate-900 tracking-tight whitespace-nowrap">
             Select a day
           </h2>
-          <span className="text-[11px] font-semibold text-slate-400">
+          <span className="text-[11px] font-semibold text-slate-400 truncate">
             · {selectedDay.month} {selectedDay.dayNumber}
+            {chosenAvail.isAvailable && ` (${chosenAvail.remainingSpots} spots left)`}
           </span>
         </div>
 
-        {/* Drag Hint + Calendar Toggle Button */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {!isOpen && (
             <span className="text-[10px] font-bold text-slate-400 hidden sm:flex items-center gap-1">
               <MoveHorizontal className="w-3 h-3" />
-              <span>Drag to swap</span>
+              <span>Drag</span>
             </span>
           )}
 
@@ -195,17 +190,11 @@ export const SelectDayPicker: React.FC = () => {
         </div>
       </div>
 
-      {/* Mode 1: Pure Gesture Drag Track for Days (NO BUTTONS - Drag & Swipe to Swap) */}
       {!isOpen && (
-        <div
-          ref={containerRef}
-          className="relative overflow-hidden py-1.5 select-none"
-        >
-          {/* Subtle edge fade gradient indicators */}
+        <div ref={containerRef} className="relative overflow-hidden py-1.5 select-none">
           <div className="absolute left-0 top-0 bottom-0 w-3 bg-gradient-to-r from-white to-transparent pointer-events-none z-20" />
           <div className="absolute right-0 top-0 bottom-0 w-4 bg-gradient-to-l from-white to-transparent pointer-events-none z-20" />
 
-          {/* Draggable Days Track with Physics & Momentum */}
           <motion.div
             ref={dragTrackRef}
             drag="x"
@@ -217,70 +206,64 @@ export const SelectDayPicker: React.FC = () => {
           >
             {allUpcomingDays.map((day, idx) => {
               const active = isSelected(day);
-              const isToday =
-                day.dayNumber === today.getDate() &&
-                day.month === today.toLocaleDateString('en-US', { month: 'short' });
-
-              const dayConfig = workingDays.find((w) => w.dayKey === day.dayOfWeek);
-              const isOffDay = dayConfig ? !dayConfig.enabled : false;
+              const avail = getDayAvailability(day);
+              const isUnavailable = !avail.isAvailable;
+              const isToday = day.dateKey === createDayOption(today, true).dateKey;
 
               return (
                 <motion.div
-                  key={`${day.dayOfWeek}-${day.dayNumber}-${day.month}`}
-                  whileTap={isOffDay ? {} : { scale: 0.93 }}
+                  key={day.dateKey}
+                  whileTap={isUnavailable ? {} : { scale: 0.93 }}
                   onClick={() => handleSelectDay(day, idx)}
-                  className={`relative min-w-[52px] h-[60px] rounded-2xl flex flex-col items-center justify-center transition-all shrink-0 select-none ${
-                    isOffDay
-                      ? 'opacity-40 cursor-not-allowed bg-slate-100/80 border border-dashed border-slate-200'
+                  className={`relative min-w-[54px] h-[64px] rounded-2xl flex flex-col items-center justify-center transition-all shrink-0 select-none ${
+                    isUnavailable
+                      ? 'opacity-45 cursor-not-allowed bg-slate-100/80 border border-dashed border-slate-200'
                       : 'cursor-pointer'
                   }`}
                 >
-                  {/* Fluid Shared Layout Spring Pill when day is swapped */}
-                  {active && !isOffDay && (
+                  {active && !isUnavailable && (
                     <motion.div
                       layoutId="activeDayPill"
                       className="absolute inset-0 bg-slate-950 rounded-2xl shadow-md shadow-slate-950/20 ring-1 ring-slate-950"
-                      transition={{
-                        type: 'spring',
-                        stiffness: 450,
-                        damping: 32,
-                      }}
+                      transition={{ type: 'spring', stiffness: 450, damping: 32 }}
                     />
                   )}
 
-                  {/* Non-active background border */}
-                  {!active && !isOffDay && (
+                  {!active && !isUnavailable && (
                     <div className="absolute inset-0 bg-white border border-slate-100 hover:border-slate-300 rounded-2xl shadow-[0_2px_6px_rgba(0,0,0,0.02)] transition-colors" />
                   )}
 
-                  {/* Subtle Today Badge or Off Badge */}
-                  {isToday && !active && !isOffDay && (
-                    <span className="absolute -top-1 px-1 bg-amber-400 text-slate-950 font-black text-[8px] rounded-full uppercase tracking-tighter shadow-xs z-10">
+                  {isToday && !active && !isUnavailable && (
+                    <span className="absolute -top-1 px-1.5 bg-amber-400 text-slate-950 font-black text-[8px] rounded-full uppercase tracking-tighter shadow-xs z-10">
                       Today
                     </span>
                   )}
 
-                  {isOffDay && (
-                    <span className="absolute -top-1 px-1 bg-slate-300 text-slate-700 font-bold text-[8px] rounded-full uppercase tracking-tighter shadow-xs z-10">
+                  {avail.isOffDay && (
+                    <span className="absolute -top-1 px-1.5 bg-slate-300 text-slate-700 font-bold text-[8px] rounded-full uppercase tracking-tighter shadow-xs z-10">
                       Off
                     </span>
                   )}
 
-                  {/* Day of Week */}
+                  {!avail.isOffDay && avail.isFull && (
+                    <span className="absolute -top-1 px-1.5 bg-red-100 text-red-700 font-bold text-[8px] rounded-full uppercase tracking-tighter shadow-xs z-10">
+                      Full
+                    </span>
+                  )}
+
                   <span
                     className={`relative z-10 text-[10px] font-bold uppercase tracking-wider transition-colors duration-200 pointer-events-none ${
-                      active && !isOffDay ? 'text-slate-300' : 'text-slate-400'
+                      active && !isUnavailable ? 'text-slate-300' : 'text-slate-400'
                     }`}
                   >
                     {day.dayOfWeek}
                   </span>
 
-                  {/* Day Number */}
                   <span
                     className={`relative z-10 text-sm font-extrabold mt-0.5 transition-colors duration-200 pointer-events-none ${
-                      active && !isOffDay
+                      active && !isUnavailable
                         ? 'text-white'
-                        : isOffDay
+                        : isUnavailable
                         ? 'text-slate-400'
                         : 'text-slate-900'
                     }`}
@@ -294,7 +277,6 @@ export const SelectDayPicker: React.FC = () => {
         </div>
       )}
 
-      {/* Mode 2: Expanded Animated Full Calendar with Drag/Swipe to Swap Months */}
       <AnimatePresence>
         {isOpen && (
           <motion.div
@@ -305,7 +287,6 @@ export const SelectDayPicker: React.FC = () => {
             transition={{ type: 'spring', duration: 0.35, bounce: 0.15 }}
             className="overflow-hidden bg-white border border-slate-200/90 rounded-3xl p-4 shadow-xl shadow-slate-900/5 mt-1"
           >
-            {/* Quick Preset Filters */}
             <div className="flex items-center gap-1.5 mb-3.5 pb-2.5 border-b border-slate-100 overflow-x-auto no-scrollbar">
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-1">
                 Quick:
@@ -336,7 +317,6 @@ export const SelectDayPicker: React.FC = () => {
               </button>
             </div>
 
-            {/* Calendar Month Navigation Header */}
             <div className="flex items-center justify-between mb-3 px-1">
               <button
                 type="button"
@@ -352,11 +332,9 @@ export const SelectDayPicker: React.FC = () => {
                 <ChevronLeft className="w-4 h-4" />
               </button>
 
-              <div className="flex items-center gap-1.5">
-                <span className="text-sm font-black text-slate-900">
-                  {formatMonthYear(currentYear, currentMonth)}
-                </span>
-              </div>
+              <span className="text-sm font-black text-slate-900">
+                {formatMonthYear(currentYear, currentMonth)}
+              </span>
 
               <button
                 type="button"
@@ -368,7 +346,6 @@ export const SelectDayPicker: React.FC = () => {
               </button>
             </div>
 
-            {/* Weekday Headers */}
             <div className="grid grid-cols-7 gap-1 text-center mb-1.5">
               {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((w) => (
                 <span
@@ -380,7 +357,6 @@ export const SelectDayPicker: React.FC = () => {
               ))}
             </div>
 
-            {/* Calendar Days Grid with Drag-to-swap Month Support */}
             <div className="relative overflow-hidden min-h-[220px]">
               <AnimatePresence custom={monthDirection} mode="wait">
                 <motion.div
@@ -390,34 +366,19 @@ export const SelectDayPicker: React.FC = () => {
                   initial="enter"
                   animate="center"
                   exit="exit"
-                  drag="x"
-                  dragConstraints={{ left: 0, right: 0 }}
-                  dragElastic={0.25}
-                  onDragEnd={(_e, info) => {
-                    // Drag left swaps to next month, drag right swaps to prev month
-                    if (info.offset.x < -40 || info.velocity.x < -300) {
-                      handleNextMonth();
-                    } else if (info.offset.x > 40 || info.velocity.x > 300) {
-                      handlePrevMonth();
-                    }
-                  }}
-                  className="grid grid-cols-7 gap-1 text-center cursor-grab active:cursor-grabbing touch-pan-y"
+                  className="grid grid-cols-7 gap-1 text-center"
                 >
                   {calendarCells.map((cell, idx) => {
-                    const active =
-                      cell.isCurrentMonth && isSelected(cell.dayOption);
-                    const isDisabled = cell.isPast || !cell.isCurrentMonth;
+                    const active = cell.isCurrentMonth && isSelected(cell.dayOption);
+                    const avail = getDayAvailability(cell.dayOption);
+                    const isDisabled = cell.isPast || !cell.isCurrentMonth || !avail.isAvailable;
 
                     return (
                       <button
                         key={`${cell.dayNumber}-${cell.isCurrentMonth}-${idx}`}
                         type="button"
                         disabled={isDisabled}
-                        onClick={() => {
-                          if (!isDisabled) {
-                            setSelectedDay(cell.dayOption);
-                          }
-                        }}
+                        onClick={() => handleSelectDay(cell.dayOption)}
                         className={`relative h-10 w-full rounded-xl flex flex-col items-center justify-center text-xs font-bold transition-all ${
                           isDisabled
                             ? 'text-slate-300 cursor-not-allowed opacity-40'
@@ -426,22 +387,14 @@ export const SelectDayPicker: React.FC = () => {
                             : 'text-slate-800 hover:bg-slate-100 hover:text-slate-950 cursor-pointer'
                         }`}
                       >
-                        {/* Smooth active background pill in calendar */}
                         {active && (
                           <motion.div
                             layoutId="activeCalendarDay"
                             className="absolute inset-0 bg-slate-950 rounded-xl shadow-md shadow-slate-950/30"
-                            transition={{
-                              type: 'spring',
-                              stiffness: 420,
-                              damping: 30,
-                            }}
+                            transition={{ type: 'spring', stiffness: 420, damping: 30 }}
                           />
                         )}
-
                         <span className="relative z-10">{cell.dayNumber}</span>
-
-                        {/* Today indicator dot */}
                         {cell.isToday && (
                           <span
                             className={`relative z-10 w-1 h-1 rounded-full mt-0.5 ${
@@ -456,7 +409,6 @@ export const SelectDayPicker: React.FC = () => {
               </AnimatePresence>
             </div>
 
-            {/* Bottom Confirmation Bar */}
             <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
               <div className="text-left">
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
@@ -474,7 +426,7 @@ export const SelectDayPicker: React.FC = () => {
                 className="py-1.5 px-4 bg-slate-950 text-white text-xs font-bold rounded-xl shadow-xs hover:bg-slate-800 flex items-center gap-1 cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" />
-                <span>Confirm</span>
+                <span>Done</span>
               </motion.button>
             </div>
           </motion.div>

@@ -15,11 +15,26 @@ import { BarberInfoModal } from './components/common/BarberInfoModal.tsx';
 import { AdminPortalModal } from './components/common/AdminPortalModal.tsx';
 
 const AppContent: React.FC = () => {
-  const { screen } = useApp();
+  const { screen, user } = useApp();
 
-  const showBottomNav = screen === 'home' || screen === 'appointments' || screen === 'profile';
+  const isStaff = user?.role === 'barber' || user?.role === 'admin';
+  const showBottomNav =
+    !isStaff &&
+    (screen === 'home' ||
+      screen === 'appointments' ||
+      screen === 'profile');
 
   const renderActiveScreenContent = () => {
+    if (
+      isStaff &&
+      (screen === 'home' ||
+        screen === 'confirmation' ||
+        screen === 'appointments' ||
+        screen === 'queue')
+    ) {
+      return <AdminScreen />;
+    }
+
     switch (screen) {
       case 'splash':
         return <SplashScreen />;
@@ -36,9 +51,9 @@ const AppContent: React.FC = () => {
       case 'profile':
         return <ProfileScreen />;
       case 'admin':
-        return <AdminScreen />;
+        return isStaff ? <AdminScreen /> : <HomeScreen />;
       default:
-        return <HomeScreen />;
+        return isStaff ? <AdminScreen /> : <HomeScreen />;
     }
   };
 

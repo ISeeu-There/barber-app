@@ -1,16 +1,22 @@
-import { DayOption } from '../types/index.ts';
+import { DayKey, DayOption } from '../types/index.ts';
 
-const DAYS_SHORT = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+const DAYS_SHORT: DayKey[] = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTHS_FULL = [
   'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December'
+  'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
 export function getTodayDate(): Date {
-  // Respect current time or fall back to system date
   const now = new Date();
   return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+export function toDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 export function createDayOption(date: Date, isAvailable = true): DayOption {
@@ -23,6 +29,7 @@ export function createDayOption(date: Date, isAvailable = true): DayOption {
   const fullDate = `${dayNameFull}, ${dayNumber} ${month} ${year}`;
 
   return {
+    dateKey: toDateKey(date),
     dayOfWeek,
     dayNumber,
     month,
@@ -31,10 +38,7 @@ export function createDayOption(date: Date, isAvailable = true): DayOption {
   };
 }
 
-/**
- * Generate 21 upcoming days from today for the horizontal quick-strip
- */
-export function generateUpcomingDays(startDate: Date = getTodayDate(), count = 21): DayOption[] {
+export function generateUpcomingDays(startDate: Date = getTodayDate(), count = 30): DayOption[] {
   const days: DayOption[] = [];
   for (let i = 0; i < count; i++) {
     const d = new Date(startDate);
@@ -44,9 +48,6 @@ export function generateUpcomingDays(startDate: Date = getTodayDate(), count = 2
   return days;
 }
 
-/**
- * Generate calendar grid cells for a given month and year
- */
 export interface CalendarCell {
   date: Date;
   dayNumber: number;
@@ -60,13 +61,11 @@ export function generateMonthGrid(year: number, month: number, today: Date = get
   const firstDayOfMonth = new Date(year, month, 1);
   const lastDayOfMonth = new Date(year, month + 1, 0);
 
-  // Sunday = 0, Monday = 1, etc.
-  const startDayOfWeek = firstDayOfMonth.getDay(); // 0 for Sunday
+  const startDayOfWeek = firstDayOfMonth.getDay();
   const daysInMonth = lastDayOfMonth.getDate();
 
   const cells: CalendarCell[] = [];
 
-  // Previous month filler days
   const prevMonthLastDay = new Date(year, month, 0).getDate();
   for (let i = startDayOfWeek - 1; i >= 0; i--) {
     const d = new Date(year, month - 1, prevMonthLastDay - i);
@@ -81,7 +80,6 @@ export function generateMonthGrid(year: number, month: number, today: Date = get
     });
   }
 
-  // Current month days
   for (let day = 1; day <= daysInMonth; day++) {
     const d = new Date(year, month, day);
     const isPast = d < today;
@@ -95,7 +93,6 @@ export function generateMonthGrid(year: number, month: number, today: Date = get
     });
   }
 
-  // Next month filler days to complete grid (multiples of 7)
   const remainingCells = (7 - (cells.length % 7)) % 7;
   for (let i = 1; i <= remainingCells; i++) {
     const d = new Date(year, month + 1, i);
@@ -114,4 +111,11 @@ export function generateMonthGrid(year: number, month: number, today: Date = get
 
 export function formatMonthYear(year: number, month: number): string {
   return `${MONTHS_FULL[month]} ${year}`;
+}
+
+export function formatShortTime(iso?: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
 }

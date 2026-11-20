@@ -7,16 +7,39 @@ export const LockScreenNotification: React.FC = () => {
   const {
     showLockScreenNotification,
     setShowLockScreenNotification,
-    estimatedWait,
+    clientLiveQueue,
+    latestNotificationBanner,
     setScreen,
   } = useApp();
 
   if (!showLockScreenNotification) return null;
 
+  const isInService = clientLiveQueue?.queueStatus === 'in_service';
+  const isNotified = clientLiveQueue?.isNotified || Boolean(latestNotificationBanner);
+
+  const title =
+    latestNotificationBanner?.title ||
+    (isInService
+      ? "It's Your Turn! Please step to the chair."
+      : isNotified
+      ? "It's almost your turn!"
+      : `Ticket #${clientLiveQueue?.queueNumber ?? ''} Queue Update`);
+
+  const body =
+    latestNotificationBanner?.message ||
+    (isInService
+      ? `${clientLiveQueue?.barber.name || 'Your barber'} is ready for you now at Chair ${
+          clientLiveQueue?.barber.chairNumber ?? 1
+        }.`
+      : isNotified
+      ? "It's almost your turn! Please head to the barbershop."
+      : clientLiveQueue
+      ? `${clientLiveQueue.peopleAhead} people ahead of you. Estimated wait: ~${clientLiveQueue.estimatedWaitMinutes} min.`
+      : 'Your barber queue status will appear here in real time.');
+
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-8 px-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
       <div className="bg-slate-900/95 text-white border border-white/20 rounded-3xl p-4 max-w-sm w-full shadow-2xl backdrop-blur-xl animate-in slide-in-from-top-4 duration-300">
-        {/* Top Header of Notification */}
         <div className="flex items-center justify-between pb-2 border-b border-white/10 text-xs">
           <div className="flex items-center gap-2">
             <div className="w-5 h-5 rounded-md bg-white/20 flex items-center justify-center p-0.5">
@@ -38,21 +61,11 @@ export const LockScreenNotification: React.FC = () => {
           </button>
         </div>
 
-        {/* Notification Body */}
         <div className="pt-3 pb-2">
-          <h4 className="text-sm font-bold text-white">
-            {estimatedWait === 0
-              ? "🎯 It's Your Turn! Please proceed to the chair."
-              : '⚡ Your turn is coming soon!'}
-          </h4>
-          <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-            {estimatedWait === 0
-              ? 'Yassine is ready for you now. Head to Chair 1.'
-              : `You are #3 in queue. Yassine is finishing up client #2. Estimated wait: ~${estimatedWait} min.`}
-          </p>
+          <h4 className="text-sm font-bold text-white">{title}</h4>
+          <p className="text-xs text-slate-300 mt-1 leading-relaxed">{body}</p>
         </div>
 
-        {/* Action Controls */}
         <div className="flex items-center gap-2 pt-2">
           <button
             onClick={() => {
@@ -62,7 +75,7 @@ export const LockScreenNotification: React.FC = () => {
             className="flex-1 py-2 px-3 bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
             <ExternalLink className="w-3.5 h-3.5" />
-            <span>Open Queue</span>
+            <span>Open Live Queue</span>
           </button>
           <button
             onClick={() => setShowLockScreenNotification(false)}

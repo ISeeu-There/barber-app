@@ -5,6 +5,7 @@ import {
   Mail,
   Lock,
   User,
+  Phone,
   Eye,
   EyeOff,
   Check,
@@ -16,39 +17,37 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import { BarberPoleIcon } from '../common/BarberPoleIcon.tsx';
+import { apiClient, ApiError } from '../../services/apiClient.ts';
 
 type AuthMode = 'login' | 'register';
 type AuthStep = 'form' | 'otp';
 
 export const AuthScreen: React.FC = () => {
-  const { setScreen, setUser, setNotificationToast, user } = useApp();
+  const { setScreen, setNotificationToast, completeAuthSession } = useApp();
 
   const [mode, setMode] = useState<AuthMode>('login');
   const [authStep, setAuthStep] = useState<AuthStep>('form');
 
-  // Step 1 Form fields
-  const [name, setName] = useState('Assem');
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('atoutassem@gmail.com');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('Barberly2026!');
-  const [confirmPassword, setConfirmPassword] = useState('Barberly2026!');
+  const [confirmPassword, setConfirmPassword] = useState('');
 
-  // Visibility toggles with eye icon
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-
-  // Form validation errors
   const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Step 2 OTP fields
+  // Step 2 OTP state
   const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '']);
-  const [generatedOtp, setGeneratedOtp] = useState<string>('4829');
+  const [devOtpCode, setDevOtpCode] = useState<string | null>(null);
   const [resendTimer, setResendTimer] = useState<number>(45);
   const [isVerifying, setIsVerifying] = useState<boolean>(false);
   const otpInputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
-  // Resend countdown timer effect
   useEffect(() => {
-    let interval: NodeJS.Timeout | null = null;
+    let interval: ReturnType<typeof setInterval> | null = null;
     if (authStep === 'otp' && resendTimer > 0) {
       interval = setInterval(() => {
         setResendTimer((prev) => (prev > 0 ? prev - 1 : 0));
@@ -59,7 +58,6 @@ export const AuthScreen: React.FC = () => {
     };
   }, [authStep, resendTimer]);
 
-  // Focus first OTP field when entering OTP step
   useEffect(() => {
     if (authStep === 'otp') {
       setTimeout(() => {
@@ -68,8 +66,7 @@ export const AuthScreen: React.FC = () => {
     }
   }, [authStep]);
 
-  // Step 1 Submission: Validates form and routes to OTP for register, or logs in
-  const handleFormSubmit = (e: React.FormEvent) => {
+  const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
@@ -77,7 +74,6 @@ export const AuthScreen: React.FC = () => {
       setError('Please enter a valid email address.');
       return;
     }
-
     if (!password || password.length < 6) {
       setError('Password must be at least 6 characters.');
       return;
@@ -93,126 +89,153 @@ export const AuthScreen: React.FC = () => {
         return;
       }
 
-      // Generate 4-digit code and advance to Step 2 OTP
-      const newOtp = Math.floor(1000 + Math.random() * 9000).toString();
-      setGeneratedOtp(newOtp);
-      setOtpDigits(['', '', '', '']);
-      setResendTimer(45);
-      setAuthStep('otp');
-      setNotificationToast(`Verification code sent to ${email} (Demo code: ${newOtp})`);
+      setIsSubmitting(true);
+      try {
+        const res = await apiClient.register({
+          name: name.trim(),
+          email: email.trim().toLowerCase(),
+          password,
+          phone: phone.trim() || undefined,
+        });
+
+        // TODO: Remove this immediate-session branch (or enable ENABLE_REGISTRATION_OTP=true on backend)
+        // once Step 2 email OTP delivery is ready to be required for every sign-up.
+        if (!res.requiresOtp && res.user && res.accessToken && res.refreshToken) {
+          await completeAuthSession({
+            user: res.user,
+            accessToken: res.accessToken,
+            refreshToken: res.refreshToken,
+          });
+          setNotificationToast(`Welcome to Barberly, ${res.user.name}!`);
+          return;
+        }
+
+        setDevOtpCode(res.devOtpCode || null);
+        setOtpDigits(['', '', '', '']);
+        setResendTimer(45);
+        setAuthStep('otp');
+        setNotificationToast(
+          res.devOtpCode
+            ? `Verification code sent to ${email} (Dev OTP: ${res.devOtpCode})`
+            : `Verification code sent to ${email}`
+        );
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : 'Registration failed.');
+      } finally {
+        setIsSubmitting(false);
+      }
       return;
     }
 
-    // Direct Login flow
-    finalizeAuth();
+    // Login flow
+    setIsSubmitting(true);
+    try {
+      const authData = await apiClient.login({
+        email: email.trim().toLowerCase(),
+        password,
+      });
+      await completeAuthSession(authData);
+      setNotificationToast(`Welcome back, ${authData.user.name}!`);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'EMAIL_NOT_VERIFIED') {
+        setError('Email not verified yet. Sending fresh verification code...');
+        try {
+          const otpRes = await apiClient.resendOtp(email.trim().toLowerCase());
+          setDevOtpCode(otpRes.devOtpCode || null);
+          setOtpDigits(['', '', '', '']);
+          setResendTimer(45);
+          setError(null);
+          setAuthStep('otp');
+        } catch (otpErr) {
+          setError(otpErr instanceof ApiError ? otpErr.message : 'Unable to resend OTP.');
+        }
+      } else {
+        setError(err instanceof ApiError ? err.message : 'Invalid email or password.');
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  // Complete registration after successful OTP verification
-  const finalizeAuth = () => {
-    const initial = (name.trim().charAt(0) || 'A').toUpperCase();
-    setUser({
-      name: mode === 'register' ? name.trim() : (user.name || 'Assem'),
-      email: email.trim(),
-      phone: user.phone || '+1 (555) 382-9910',
-      avatarInitial: initial,
-      avatarImage: user.avatarImage,
-    });
-
-    setNotificationToast(
-      mode === 'register'
-        ? `Account verified! Welcome to Barberly, ${name}.`
-        : `Welcome back, ${name || 'Assem'}!`
-    );
-
-    setScreen('home');
-  };
-
-  // Handle OTP digit entry with auto-focus to next box
   const handleOtpChange = (index: number, value: string) => {
-    // Handle single digit entry
     const char = value.slice(-1).replace(/[^0-9]/g, '');
     const newDigits = [...otpDigits];
     newDigits[index] = char;
     setOtpDigits(newDigits);
     setError(null);
-
     if (char && index < 3) {
       otpInputRefs.current[index + 1]?.focus();
     }
   };
 
-  // Handle Backspace navigation across OTP cells
   const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Backspace') {
-      if (!otpDigits[index] && index > 0) {
-        otpInputRefs.current[index - 1]?.focus();
-      }
+    if (e.key === 'Backspace' && !otpDigits[index] && index > 0) {
+      otpInputRefs.current[index - 1]?.focus();
     }
   };
 
-  // Handle pasting full OTP code (e.g. "4829")
   const handleOtpPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
     e.preventDefault();
     const pasted = e.clipboardData.getData('text').replace(/[^0-9]/g, '').slice(0, 4);
     if (!pasted) return;
-
-    const newDigits = [...otpDigits];
-    for (let i = 0; i < 4; i++) {
-      newDigits[i] = pasted[i] || '';
-    }
+    const newDigits = ['', '', '', ''];
+    for (let i = 0; i < 4; i++) newDigits[i] = pasted[i] || '';
     setOtpDigits(newDigits);
     setError(null);
-
-    // Focus last filled box
-    const focusIndex = Math.min(pasted.length, 3);
-    otpInputRefs.current[focusIndex]?.focus();
+    otpInputRefs.current[Math.min(pasted.length, 3)]?.focus();
   };
 
-  // Auto-fill demo OTP code
-  const handleAutoFillDemo = () => {
-    const chars = generatedOtp.split('');
-    setOtpDigits(chars);
-    setError(null);
-    otpInputRefs.current[3]?.focus();
-  };
-
-  // Verify entered OTP code
-  const handleVerifyOtp = (e: React.FormEvent) => {
+  const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-
-    const entered = otpDigits.join('');
-    if (entered.length < 4) {
+    const code = otpDigits.join('');
+    if (code.length < 4) {
       setError('Please enter all 4 digits of the verification code.');
       return;
     }
 
     setIsVerifying(true);
-
-    setTimeout(() => {
+    try {
+      const authData = await apiClient.verifyOtp({
+        email: email.trim().toLowerCase(),
+        code,
+      });
+      await completeAuthSession(authData);
+      setNotificationToast(`Account verified! Welcome to Barberly, ${authData.user.name}.`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'OTP verification failed.');
+    } finally {
       setIsVerifying(false);
-      if (entered === generatedOtp) {
-        finalizeAuth();
-      } else {
-        setError(`Invalid code. Please enter the code sent to ${email} (Demo code: ${generatedOtp}).`);
-      }
-    }, 400);
+    }
   };
 
-  // Resend fresh OTP code
-  const handleResendCode = () => {
-    const newOtp = Math.floor(1000 + Math.random() * 9000).toString();
-    setGeneratedOtp(newOtp);
-    setOtpDigits(['', '', '', '']);
-    setResendTimer(45);
+  const handleResendCode = async () => {
     setError(null);
-    setNotificationToast(`New code sent to ${email}: ${newOtp}`);
-    otpInputRefs.current[0]?.focus();
+    try {
+      const res = await apiClient.resendOtp(email.trim().toLowerCase());
+      setDevOtpCode(res.devOtpCode || null);
+      setOtpDigits(['', '', '', '']);
+      setResendTimer(45);
+      setNotificationToast(
+        res.devOtpCode
+          ? `New verification code sent (${res.devOtpCode})`
+          : `New verification code sent to ${email}`
+      );
+      otpInputRefs.current[0]?.focus();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to resend code.');
+    }
+  };
+
+  const fillSeedAccount = (seedEmail: string, seedPass: string) => {
+    setMode('login');
+    setError(null);
+    setEmail(seedEmail);
+    setPassword(seedPass);
   };
 
   return (
     <div className="min-h-full pb-8 pt-8 px-5 flex flex-col bg-white text-slate-900 select-none overflow-y-auto">
-      {/* Top Header Navigation */}
       <div className="flex items-center justify-between py-1 mb-2">
         <button
           onClick={() => {
@@ -229,14 +252,14 @@ export const AuthScreen: React.FC = () => {
           <ArrowLeft className="w-5 h-5" />
         </button>
 
-        {mode === 'register' && (
+        {/* TODO: Restore "Step 1 of 2" badge when Step 2 email OTP verification is re-enabled */}
+        {mode === 'register' && authStep === 'otp' && (
           <span className="text-[11px] font-black uppercase tracking-wider text-slate-400 bg-slate-100 px-2.5 py-1 rounded-full">
-            {authStep === 'form' ? 'Step 1 of 2' : 'Step 2 of 2'}
+            Step 2 of 2
           </span>
         )}
       </div>
 
-      {/* STEP 2: OTP EMAIL VERIFICATION VIEW */}
       {authStep === 'otp' ? (
         <motion.div
           key="step-otp"
@@ -246,15 +269,11 @@ export const AuthScreen: React.FC = () => {
           transition={{ duration: 0.2 }}
           className="flex flex-col items-center"
         >
-          {/* Hero Branding / Shield Icon */}
           <div className="flex flex-col items-center text-center mt-2 mb-6">
             <div className="w-16 h-16 rounded-3xl bg-slate-950 text-white flex items-center justify-center shadow-xl shadow-slate-950/20 mb-3 border border-slate-800 relative">
               <ShieldCheck className="w-8 h-8 text-amber-400" />
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-slate-950 absolute top-2 right-2" />
             </div>
-            <h1 className="text-2xl font-black tracking-tight text-slate-950">
-              Verify Your Email
-            </h1>
+            <h1 className="text-2xl font-black tracking-tight text-slate-950">Verify Your Email</h1>
             <p className="mt-1.5 text-xs text-slate-500 font-medium max-w-[280px] leading-relaxed">
               We sent a 4-digit verification code to
             </p>
@@ -267,7 +286,6 @@ export const AuthScreen: React.FC = () => {
                   setError(null);
                 }}
                 className="text-amber-600 hover:text-amber-700 text-[11px] font-bold flex items-center gap-0.5 cursor-pointer ml-1"
-                title="Edit email address"
               >
                 <Edit3 className="w-3 h-3" />
                 <span>Edit</span>
@@ -275,33 +293,36 @@ export const AuthScreen: React.FC = () => {
             </div>
           </div>
 
-          {/* Quick Demo Code Helper Callout */}
-          <div
-            onClick={handleAutoFillDemo}
-            className="w-full mb-5 p-3 bg-amber-50/80 border border-amber-200/80 rounded-2xl flex items-center justify-between cursor-pointer hover:bg-amber-100/70 transition-colors"
-            role="button"
-            tabIndex={0}
-            title="Click to auto-fill demo verification code"
-          >
-            <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-xl bg-amber-200 text-amber-950 flex items-center justify-center font-black text-xs shrink-0">
-                OTP
+          {devOtpCode && (
+            <div
+              onClick={() => {
+                setOtpDigits(devOtpCode.split(''));
+                setError(null);
+                otpInputRefs.current[3]?.focus();
+              }}
+              className="w-full mb-5 p-3 bg-amber-50/80 border border-amber-200/80 rounded-2xl flex items-center justify-between cursor-pointer hover:bg-amber-100/70 transition-colors"
+              role="button"
+              tabIndex={0}
+            >
+              <div className="flex items-center gap-2.5">
+                <div className="w-7 h-7 rounded-xl bg-amber-200 text-amber-950 flex items-center justify-center font-black text-xs shrink-0">
+                  OTP
+                </div>
+                <div className="text-left">
+                  <span className="text-xs font-extrabold text-amber-950 block">
+                    Dev OTP Code: <span className="underline tracking-wider font-black">{devOtpCode}</span>
+                  </span>
+                  <span className="text-[10px] text-amber-800/80 font-medium">
+                    Tap here to auto-fill code
+                  </span>
+                </div>
               </div>
-              <div className="text-left">
-                <span className="text-xs font-extrabold text-amber-950 block">
-                  Demo Code: <span className="underline tracking-wider font-black">{generatedOtp}</span>
-                </span>
-                <span className="text-[10px] text-amber-800/80 font-medium">
-                  Tap here to auto-fill code
-                </span>
-              </div>
+              <span className="text-[11px] font-bold text-amber-900 bg-amber-200/90 px-2 py-0.5 rounded-lg">
+                Fill
+              </span>
             </div>
-            <span className="text-[11px] font-bold text-amber-900 bg-amber-200/90 px-2 py-0.5 rounded-lg">
-              Fill Code
-            </span>
-          </div>
+          )}
 
-          {/* Error Banner */}
           <AnimatePresence>
             {error && (
               <motion.div
@@ -316,7 +337,6 @@ export const AuthScreen: React.FC = () => {
             )}
           </AnimatePresence>
 
-          {/* 4-Digit OTP Input Form */}
           <form onSubmit={handleVerifyOtp} className="w-full space-y-5">
             <div className="flex items-center justify-center gap-3">
               {otpDigits.map((digit, idx) => (
@@ -341,7 +361,6 @@ export const AuthScreen: React.FC = () => {
               ))}
             </div>
 
-            {/* Verify CTA */}
             <button
               type="submit"
               disabled={isVerifying}
@@ -357,14 +376,11 @@ export const AuthScreen: React.FC = () => {
               )}
             </button>
 
-            {/* Resend Code Section */}
             <div className="text-center pt-1">
               {resendTimer > 0 ? (
                 <p className="text-xs text-slate-400 font-medium">
                   Resend verification code in{' '}
-                  <span className="font-bold text-slate-700 tabular-nums">
-                    {resendTimer}s
-                  </span>
+                  <span className="font-bold text-slate-700 tabular-nums">{resendTimer}s</span>
                 </p>
               ) : (
                 <button
@@ -380,7 +396,6 @@ export const AuthScreen: React.FC = () => {
           </form>
         </motion.div>
       ) : (
-        /* STEP 1: LOGIN / REGISTRATION FORM */
         <motion.div
           key="step-form"
           initial={{ opacity: 0, x: -20 }}
@@ -388,7 +403,6 @@ export const AuthScreen: React.FC = () => {
           exit={{ opacity: 0, x: 20 }}
           transition={{ duration: 0.2 }}
         >
-          {/* Hero Branding */}
           <div className="flex flex-col items-center text-center mt-1 mb-5">
             <div className="w-14 h-14 rounded-2xl bg-slate-950 text-white flex items-center justify-center shadow-lg shadow-slate-950/20 mb-3 border border-slate-800">
               <BarberPoleIcon className="w-8 h-8" />
@@ -398,12 +412,11 @@ export const AuthScreen: React.FC = () => {
             </h1>
             <p className="mt-1 text-xs text-slate-400 font-medium max-w-[260px]">
               {mode === 'register'
-                ? 'Join Barberly to book your barber and track your place in the live queue.'
-                : 'Enter your credentials to manage your bookings and queue alerts.'}
+                ? 'Join Barberly to book your barber and track your live queue number.'
+                : 'Sign in to book your day, check in, and manage the live queue.'}
             </p>
           </div>
 
-          {/* Segmented Auth Mode Switcher (Log In | Register) - Strictly Horizontal Slide */}
           <div className="relative p-1 bg-slate-100/90 rounded-2xl mb-5 flex items-center select-none overflow-hidden">
             <motion.div
               className="absolute top-1 bottom-1 rounded-xl bg-slate-950 shadow-xs pointer-events-none"
@@ -442,7 +455,6 @@ export const AuthScreen: React.FC = () => {
             </button>
           </div>
 
-          {/* Validation Error Banner */}
           <AnimatePresence>
             {error && (
               <motion.div
@@ -457,40 +469,48 @@ export const AuthScreen: React.FC = () => {
             )}
           </AnimatePresence>
 
-          {/* Auth Form */}
           <form onSubmit={handleFormSubmit} className="space-y-3.5">
-            {/* Full Name field (Register only) */}
             {mode === 'register' && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                className="space-y-1.5"
-              >
-                <label className="text-xs font-bold text-slate-700 block">
-                  Full Name
-                </label>
-                <div className="relative flex items-center">
-                  <div className="absolute left-3.5 text-slate-400 pointer-events-none">
-                    <User className="w-4 h-4" />
+              <>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-700 block">Full Name</label>
+                  <div className="relative flex items-center">
+                    <div className="absolute left-3.5 text-slate-400 pointer-events-none">
+                      <User className="w-4 h-4" />
+                    </div>
+                    <input
+                      type="text"
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="e.g. Assem"
+                      className="w-full h-12 pl-10 pr-4 bg-slate-50 border border-slate-200/90 rounded-2xl text-xs sm:text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-950 focus:bg-white transition-all shadow-xs"
+                    />
                   </div>
-                  <input
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g. Assem"
-                    className="w-full h-12 pl-10 pr-4 bg-slate-50 border border-slate-200/90 rounded-2xl text-xs sm:text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-950 focus:bg-white transition-all shadow-xs"
-                  />
                 </div>
-              </motion.div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-700 block">
+                    Phone Number (optional)
+                  </label>
+                  <div className="relative flex items-center">
+                    <div className="absolute left-3.5 text-slate-400 pointer-events-none">
+                      <Phone className="w-4 h-4" />
+                    </div>
+                    <input
+                      type="tel"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="+1 (555) 382-9910"
+                      className="w-full h-12 pl-10 pr-4 bg-slate-50 border border-slate-200/90 rounded-2xl text-xs sm:text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-950 focus:bg-white transition-all shadow-xs"
+                    />
+                  </div>
+                </div>
+              </>
             )}
 
-            {/* Email Address Field */}
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 block">
-                Email Address
-              </label>
+              <label className="text-xs font-bold text-slate-700 block">Email Address</label>
               <div className="relative flex items-center">
                 <div className="absolute left-3.5 text-slate-400 pointer-events-none">
                   <Mail className="w-4 h-4" />
@@ -506,24 +526,8 @@ export const AuthScreen: React.FC = () => {
               </div>
             </div>
 
-            {/* Password Field with Eye Toggle */}
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-slate-700 block">
-                  Password
-                </label>
-                {mode === 'login' && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setNotificationToast('Password reset link sent to your email.')
-                    }
-                    className="text-[11px] font-bold text-slate-500 hover:text-slate-900 cursor-pointer"
-                  >
-                    Forgot?
-                  </button>
-                )}
-              </div>
+              <label className="text-xs font-bold text-slate-700 block">Password</label>
               <div className="relative flex items-center">
                 <div className="absolute left-3.5 text-slate-400 pointer-events-none">
                   <Lock className="w-4 h-4" />
@@ -536,34 +540,21 @@ export const AuthScreen: React.FC = () => {
                   placeholder="Enter password"
                   className="w-full h-12 pl-10 pr-12 bg-slate-50 border border-slate-200/90 rounded-2xl text-xs sm:text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-950 focus:bg-white transition-all shadow-xs"
                 />
-                {/* Eye Button to Show/Hide Password */}
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute right-3.5 p-1.5 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer rounded-lg"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
-                  {showPassword ? (
-                    <EyeOff className="w-4 h-4" />
-                  ) : (
-                    <Eye className="w-4 h-4" />
-                  )}
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
             </div>
 
-            {/* Confirm Password Field with Eye Toggle (Register only) */}
             {mode === 'register' && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                className="space-y-1.5"
-              >
+              <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-slate-700 block">
-                    Confirm Password
-                  </label>
+                  <label className="text-xs font-bold text-slate-700 block">Confirm Password</label>
                   {confirmPassword && password === confirmPassword && (
                     <span className="text-[10px] font-extrabold text-emerald-600 flex items-center gap-1">
                       <Check className="w-3 h-3" />
@@ -587,45 +578,69 @@ export const AuthScreen: React.FC = () => {
                         : 'border-slate-200/90 focus:border-slate-950'
                     }`}
                   />
-                  {/* Eye Button to Show/Hide Confirm Password */}
                   <button
                     type="button"
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                     className="absolute right-3.5 p-1.5 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer rounded-lg"
-                    aria-label={
-                      showConfirmPassword
-                        ? 'Hide confirm password'
-                        : 'Show confirm password'
-                    }
+                    aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
                   >
-                    {showConfirmPassword ? (
-                      <EyeOff className="w-4 h-4" />
-                    ) : (
-                      <Eye className="w-4 h-4" />
-                    )}
+                    {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
-              </motion.div>
+              </div>
             )}
 
-            {/* Submit Action CTA */}
-            <div className="pt-3 mb-3">
+            <div className="pt-2 mb-3">
               <button
                 type="submit"
-                className="w-full h-12 bg-slate-950 hover:bg-slate-900 active:scale-[0.98] text-white font-bold text-sm rounded-2xl shadow-xl shadow-slate-950/15 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                disabled={isSubmitting}
+                className="w-full h-12 bg-slate-950 hover:bg-slate-900 active:scale-[0.98] disabled:opacity-60 text-white font-bold text-sm rounded-2xl shadow-xl shadow-slate-950/15 transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
                 <span>
-                  {mode === 'register'
-                    ? 'Continue to Verification'
+                  {isSubmitting
+                    ? 'Please wait...'
+                    : mode === 'register'
+                    ? /* TODO: Restore "Continue to Verification" CTA when Step 2 email OTP is re-enabled */
+                      'Create Account'
                     : 'Sign In'}
                 </span>
                 <Sparkles className="w-4 h-4 text-amber-400" />
               </button>
             </div>
           </form>
+
+          {mode === 'login' && (
+            <div className="mt-4 pt-4 border-t border-slate-100">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-2 text-center">
+                Quick-Fill Seeded Accounts
+              </span>
+              <div className="grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => fillSeedAccount('atoutassem@gmail.com', 'Barberly2026!')}
+                  className="py-2 px-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-[11px] font-bold text-slate-700 cursor-pointer"
+                >
+                  Client (Assem)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fillSeedAccount('yassine@barberly.app', 'Barber2026!')}
+                  className="py-2 px-2 rounded-xl bg-amber-50/70 hover:bg-amber-100 border border-amber-200/80 text-[11px] font-bold text-amber-950 cursor-pointer"
+                >
+                  Barber (Yassine)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fillSeedAccount('admin@barberly.app', 'Admin2026!')}
+                  className="py-2 px-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-[11px] font-bold text-slate-700 cursor-pointer"
+                >
+                  Admin
+                </button>
+              </div>
+            </div>
+          )}
         </motion.div>
       )}
     </div>
   );
 };
-

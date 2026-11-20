@@ -5,7 +5,7 @@ import { AnimatedBarberPole } from '../common/AnimatedBarberPole.tsx';
 import { Sparkles, Scissors } from 'lucide-react';
 
 export const SplashScreen: React.FC = () => {
-  const { setScreen } = useApp();
+const { setScreen, isAuthenticated, user } = useApp();
 
   // Loading animation phases: 'loading' -> 'ready'
   const [loadingPhase, setLoadingPhase] = useState<'loading' | 'ready'>('loading');
@@ -160,10 +160,16 @@ export const SplashScreen: React.FC = () => {
         className="relative z-10 p-6 pb-9 max-w-sm mx-auto w-full"
       >
         <button
-          onClick={() => setScreen('auth')}
+          onClick={() => {
+            if (isAuthenticated && user) {
+              setScreen(user.role === 'barber' || user.role === 'admin' ? 'admin' : 'home');
+            } else {
+              setScreen('auth');
+            }
+          }}
           className="w-full py-4 px-6 bg-white hover:bg-slate-100 active:scale-[0.98] text-slate-950 text-base font-bold rounded-full shadow-2xl transition-all flex items-center justify-center gap-2 cursor-pointer"
         >
-          <span>Get Started</span>
+          <span>{isAuthenticated ? 'Continue to App' : 'Get Started'}</span>
           <Sparkles className="w-4 h-4 text-amber-500" />
         </button>
       </motion.div>

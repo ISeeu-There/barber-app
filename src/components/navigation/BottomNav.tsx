@@ -7,7 +7,7 @@ import { ScreenType } from '../../types/index.ts';
 export const BottomNav: React.FC = () => {
   const { screen, setScreen, appointments } = useApp();
 
-  const upcomingCount = appointments.filter((a) => a.status === 'upcoming').length;
+  const upcomingCount = appointments.filter((a) => a.bookingStatus === 'confirmed').length;
 
   const navItems: {
     label: string;
