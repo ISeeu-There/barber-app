@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   Star,
   Info,
@@ -8,7 +8,9 @@ import {
   MapPin,
   Store,
   Heart,
+  ChevronLeft,
   ChevronRight,
+  MoveHorizontal,
   X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
@@ -42,6 +44,88 @@ export const HomeScreen: React.FC = () => {
   } = useApp();
 
   const [haircutFilter, setHaircutFilter] = useState<'all' | 'favorites'>('all');
+
+  const shopsScrollRef = useRef<HTMLDivElement>(null);
+  const dragStateRef = useRef<{
+    isDown: boolean;
+    startX: number;
+    startScrollLeft: number;
+    moved: boolean;
+  }>({ isDown: false, startX: 0, startScrollLeft: 0, moved: false });
+  const suppressShopClickRef = useRef(false);
+  const [isDraggingShops, setIsDraggingShops] = useState(false);
+  const [shopScrollEdges, setShopScrollEdges] = useState({ canLeft: false, canRight: false });
+
+  const updateShopScrollEdges = useCallback(() => {
+    const el = shopsScrollRef.current;
+    if (!el) {
+      setShopScrollEdges({ canLeft: false, canRight: false });
+      return;
+    }
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    setShopScrollEdges({
+      canLeft: el.scrollLeft > 4,
+      canRight: maxScroll > 4 && el.scrollLeft < maxScroll - 4,
+    });
+  }, []);
+
+  useEffect(() => {
+    const rafId = window.requestAnimationFrame(() => updateShopScrollEdges());
+    window.addEventListener('resize', updateShopScrollEdges);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', updateShopScrollEdges);
+    };
+  }, [filteredShops, isLoadingBarbers, updateShopScrollEdges]);
+
+  const handleShopsMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const el = shopsScrollRef.current;
+    if (!el) return;
+
+    dragStateRef.current = {
+      isDown: true,
+      startX: e.clientX,
+      startScrollLeft: el.scrollLeft,
+      moved: false,
+    };
+    suppressShopClickRef.current = false;
+
+    const handleWindowMouseMove = (moveEvent: MouseEvent) => {
+      if (!dragStateRef.current.isDown || !shopsScrollRef.current) return;
+      const dx = moveEvent.clientX - dragStateRef.current.startX;
+      if (Math.abs(dx) > 5) {
+        dragStateRef.current.moved = true;
+        setIsDraggingShops(true);
+      }
+      shopsScrollRef.current.scrollLeft = dragStateRef.current.startScrollLeft - dx;
+      updateShopScrollEdges();
+    };
+
+    const handleWindowMouseUp = () => {
+      window.removeEventListener('mousemove', handleWindowMouseMove);
+      window.removeEventListener('mouseup', handleWindowMouseUp);
+
+      if (dragStateRef.current.moved) {
+        suppressShopClickRef.current = true;
+        window.setTimeout(() => {
+          suppressShopClickRef.current = false;
+        }, 50);
+      }
+      dragStateRef.current.isDown = false;
+      dragStateRef.current.moved = false;
+      setIsDraggingShops(false);
+    };
+
+    window.addEventListener('mousemove', handleWindowMouseMove);
+    window.addEventListener('mouseup', handleWindowMouseUp);
+  };
+
+  const scrollShopsBy = (direction: -1 | 1) => {
+    const el = shopsScrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: direction * 225, behavior: 'smooth' });
+  };
 
   const dayAvailability = availabilityMap[selectedDay.dateKey];
 
@@ -99,24 +183,52 @@ export const HomeScreen: React.FC = () => {
 
       {/* Section 0: Algeria Location Filter (69 Wilayas + Baladia) & Barber Shop */}
       <section className="mb-5">
-        <div className="flex items-center justify-between mb-2.5">
-          <h2 className="text-base font-extrabold text-slate-900 tracking-tight flex items-center gap-1.5">
-            <MapPin className="w-4 h-4 text-amber-500" />
-            <span>Find a Barber Shop</span>
+        <div className="flex items-center justify-between mb-2.5 gap-2">
+          <h2 className="text-base font-extrabold text-slate-900 tracking-tight flex items-center gap-1.5 min-w-0">
+            <MapPin className="w-4 h-4 text-amber-500 shrink-0" />
+            <span className="truncate">Find a Barber Shop</span>
           </h2>
-          {hasLocationFilter && (
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedWilayaCode('');
-                setSelectedBaladia('');
-              }}
-              className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-900 cursor-pointer"
-            >
-              <X className="w-3 h-3" />
-              <span>Clear filter</span>
-            </button>
-          )}
+          <div className="flex items-center gap-2 shrink-0">
+            {hasLocationFilter && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedWilayaCode('');
+                  setSelectedBaladia('');
+                }}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-900 cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+                <span>Clear</span>
+              </button>
+            )}
+            {filteredShops.length > 1 && (
+              <div className="flex items-center gap-1">
+                <span className="text-[10px] font-bold text-slate-400 hidden sm:inline-flex items-center gap-1 mr-1">
+                  <MoveHorizontal className="w-3 h-3" />
+                  <span>Drag</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => scrollShopsBy(-1)}
+                  disabled={!shopScrollEdges.canLeft}
+                  aria-label="Scroll barber shops left"
+                  className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center text-slate-700 transition-colors cursor-pointer"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollShopsBy(1)}
+                  disabled={!shopScrollEdges.canRight}
+                  aria-label="Scroll barber shops right"
+                  className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center text-slate-700 transition-colors cursor-pointer"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Wilaya (01-69) & Baladia Filter Controls */}
@@ -169,65 +281,90 @@ export const HomeScreen: React.FC = () => {
           </div>
         </div>
 
-        {/* Filtered Barber Shops List */}
+        {/* Filtered Barber Shops List (Supports touch swipe, mouse drag, and step arrows) */}
         {isLoadingBarbers && shops.length === 0 ? (
           <div className="h-20 rounded-2xl bg-slate-100 animate-pulse border border-slate-100" />
         ) : filteredShops.length > 0 ? (
-          <div className="flex gap-2.5 overflow-x-auto pb-1 no-scrollbar">
-            {filteredShops.map((shop: BarberShop) => {
-              const isSelected = selectedShop?.id === shop.id;
-              return (
-                <button
-                  key={shop.id}
-                  type="button"
-                  onClick={() => setSelectedShop(shop)}
-                  className={`min-w-[215px] max-w-[240px] shrink-0 text-left p-3 rounded-2xl border transition-all cursor-pointer ${
-                    isSelected
-                      ? 'bg-slate-950 border-slate-950 text-white shadow-md shadow-slate-950/15'
-                      : 'bg-white border-slate-200 hover:border-slate-300 text-slate-900'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div
-                        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                          isSelected
-                            ? 'bg-amber-400 text-slate-950'
-                            : 'bg-slate-100 text-slate-700'
-                        }`}
-                      >
-                        <Store className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <h3 className="text-xs font-extrabold truncate">{shop.name}</h3>
-                        <p
-                          className={`text-[10px] font-semibold truncate ${
-                            isSelected ? 'text-slate-300' : 'text-slate-500'
+          <div className="relative">
+            {shopScrollEdges.canLeft && (
+              <div className="absolute left-0 top-0 bottom-1 w-4 bg-gradient-to-r from-white to-transparent pointer-events-none z-10" />
+            )}
+            {shopScrollEdges.canRight && (
+              <div className="absolute right-0 top-0 bottom-1 w-6 bg-gradient-to-l from-white to-transparent pointer-events-none z-10" />
+            )}
+            <div
+              ref={shopsScrollRef}
+              onScroll={updateShopScrollEdges}
+              onMouseDown={handleShopsMouseDown}
+              onClickCapture={(e) => {
+                if (suppressShopClickRef.current) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  suppressShopClickRef.current = false;
+                }
+              }}
+              className={`flex gap-2.5 overflow-x-auto pb-1 no-scrollbar select-none ${
+                isDraggingShops ? 'cursor-grabbing' : 'cursor-grab'
+              }`}
+            >
+              {filteredShops.map((shop: BarberShop) => {
+                const isSelected = selectedShop?.id === shop.id;
+                return (
+                  <button
+                    key={shop.id}
+                    type="button"
+                    draggable={false}
+                    onClick={() => setSelectedShop(shop)}
+                    className={`min-w-[215px] max-w-[240px] shrink-0 text-left p-3 rounded-2xl border transition-all ${
+                      isDraggingShops ? 'cursor-grabbing' : 'cursor-pointer'
+                    } ${
+                      isSelected
+                        ? 'bg-slate-950 border-slate-950 text-white shadow-md shadow-slate-950/15'
+                        : 'bg-white border-slate-200 hover:border-slate-300 text-slate-900'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div
+                          className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                            isSelected
+                              ? 'bg-amber-400 text-slate-950'
+                              : 'bg-slate-100 text-slate-700'
                           }`}
                         >
-                          {shop.wilayaCode} {shop.wilayaName} · {shop.baladia}
-                        </p>
+                          <Store className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <h3 className="text-xs font-extrabold truncate">{shop.name}</h3>
+                          <p
+                            className={`text-[10px] font-semibold truncate ${
+                              isSelected ? 'text-slate-300' : 'text-slate-500'
+                            }`}
+                          >
+                            {shop.wilayaCode} {shop.wilayaName} · {shop.baladia}
+                          </p>
+                        </div>
                       </div>
+                      {isSelected && (
+                        <span className="w-4 h-4 rounded-full bg-white/15 flex items-center justify-center shrink-0">
+                          <Check className="w-2.5 h-2.5 text-white stroke-[3]" />
+                        </span>
+                      )}
                     </div>
-                    {isSelected && (
-                      <span className="w-4 h-4 rounded-full bg-white/15 flex items-center justify-center shrink-0">
-                        <Check className="w-2.5 h-2.5 text-white stroke-[3]" />
+                    <div className="mt-2 flex items-center justify-between text-[10px] font-bold">
+                      <span className={isSelected ? 'text-amber-300' : 'text-slate-500'}>
+                        {shop.barberCount} {shop.barberCount === 1 ? 'barber' : 'barbers'}
                       </span>
-                    )}
-                  </div>
-                  <div className="mt-2 flex items-center justify-between text-[10px] font-bold">
-                    <span className={isSelected ? 'text-amber-300' : 'text-slate-500'}>
-                      {shop.barberCount} {shop.barberCount === 1 ? 'barber' : 'barbers'}
-                    </span>
-                    {shop.description && (
-                      <span className="truncate max-w-[125px] text-slate-400">
-                        {shop.description}
-                      </span>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
+                      {shop.description && (
+                        <span className="truncate max-w-[125px] text-slate-400">
+                          {shop.description}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         ) : (
           <div className="p-4 rounded-2xl bg-slate-50 border border-dashed border-slate-200 text-center">
