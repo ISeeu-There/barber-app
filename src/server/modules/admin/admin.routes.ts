@@ -28,14 +28,18 @@ const barberStatusSchema = z.object({
 });
 
 const createGroupSchema = z.object({
-  name: z.string().trim().min(1, 'Group name is required').max(100),
+  name: z.string().trim().min(1, 'Barber shop name is required').max(100),
   description: z.string().trim().max(300).optional(),
+  wilayaCode: z.string().trim().min(1).max(4).optional(),
+  baladia: z.string().trim().min(1).max(100).optional(),
   barberIds: z.array(z.string().trim()).optional(),
 });
 
 const updateGroupSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   description: z.string().trim().max(300).optional(),
+  wilayaCode: z.string().trim().min(1).max(4).optional(),
+  baladia: z.string().trim().min(1).max(100).optional(),
   isActive: z.boolean().optional(),
   barberIds: z.array(z.string().trim()).optional(),
 });
@@ -80,54 +84,59 @@ adminRouter.patch(
   }
 );
 
-// Groups (Sessions counting barbers) management
-adminRouter.get('/groups', async (_req: Request, res: Response, next: NextFunction) => {
-  try {
-    const data = await adminService.listGroups();
-    res.json({ success: true, data });
-  } catch (err) {
-    next(err);
-  }
-});
-
-adminRouter.post(
-  '/groups',
-  validate({ body: createGroupSchema }),
-  async (req: Request, res: Response, next: NextFunction) => {
+// Barber Shops (Sessions) management — supports both /shops and legacy /groups routes
+for (const basePath of ['/shops', '/groups']) {
+  adminRouter.get(basePath, async (_req: Request, res: Response, next: NextFunction) => {
     try {
-      const data = await adminService.createGroup(req.body, req.authUser!);
-      res.status(201).json({ success: true, data });
-    } catch (err) {
-      next(err);
-    }
-  }
-);
-
-adminRouter.patch(
-  '/groups/:groupId',
-  validate({ body: updateGroupSchema }),
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const data = await adminService.updateGroup(
-        String(req.params.groupId),
-        req.body,
-        req.authUser!
-      );
+      const data = await adminService.listGroups();
       res.json({ success: true, data });
     } catch (err) {
       next(err);
     }
-  }
-);
+  });
 
-adminRouter.delete('/groups/:groupId', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const data = await adminService.deleteGroup(String(req.params.groupId), req.authUser!);
-    res.json({ success: true, data });
-  } catch (err) {
-    next(err);
-  }
-});
+  adminRouter.post(
+    basePath,
+    validate({ body: createGroupSchema }),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const data = await adminService.createGroup(req.body, req.authUser!);
+        res.status(201).json({ success: true, data });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  adminRouter.patch(
+    `${basePath}/:groupId`,
+    validate({ body: updateGroupSchema }),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const data = await adminService.updateGroup(
+          String(req.params.groupId),
+          req.body,
+          req.authUser!
+        );
+        res.json({ success: true, data });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  adminRouter.delete(
+    `${basePath}/:groupId`,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const data = await adminService.deleteGroup(String(req.params.groupId), req.authUser!);
+        res.json({ success: true, data });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+}
 
 adminRouter.get('/audit-logs', async (req: Request, res: Response, next: NextFunction) => {
   try {

@@ -1,11 +1,13 @@
 import React from 'react';
-import { ArrowLeft, Check, Star, Calendar, Scissors, Users, ArrowRight } from 'lucide-react';
+import { ArrowLeft, Check, Star, Calendar, Scissors, Users, ArrowRight, ShoppingBag } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 
 export const ConfirmationScreen: React.FC = () => {
   const { setScreen, latestConfirmedAppointment, setActiveAppointmentId } = useApp();
 
   const appointment = latestConfirmedAppointment;
+  const supplements = appointment?.productSupplements || [];
+  const totalPrice = appointment?.totalPrice ?? appointment?.serviceSnapshot.price ?? 0;
 
   return (
     <div className="min-h-full pb-10 pt-8 px-6 flex flex-col justify-between bg-white text-slate-900 select-none">
@@ -91,6 +93,28 @@ export const ConfirmationScreen: React.FC = () => {
                 ${appointment.serviceSnapshot.price}
               </span>
             </div>
+
+            {supplements.length > 0 && (
+              <div className="pt-2 border-t border-slate-100 space-y-1.5">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  <ShoppingBag className="w-3.5 h-3.5 text-amber-500" />
+                  <span>Product Supplements</span>
+                </div>
+                {supplements.map((sup) => (
+                  <div
+                    key={sup.productId}
+                    className="flex items-center justify-between text-xs text-slate-600 pl-5"
+                  >
+                    <span className="truncate">{sup.name}</span>
+                    <span className="font-bold text-slate-900 shrink-0">+${sup.price}</span>
+                  </div>
+                ))}
+                <div className="flex items-center justify-between text-xs font-black text-slate-950 pt-1.5 border-t border-slate-100">
+                  <span>Total Price</span>
+                  <span>${totalPrice}</span>
+                </div>
+              </div>
+            )}
 
             {/* Queue Ticket Sub-card */}
             <div className="rounded-2xl p-4 flex items-center gap-3.5 border bg-slate-950 text-white border-slate-900">

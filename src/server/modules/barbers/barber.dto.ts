@@ -1,5 +1,6 @@
 import { BarberDocument, WorkingDayEntry, CapacityConfig, DateOverrideEntry } from './barber.model.ts';
 import { ServiceDTO } from '../services/service.dto.ts';
+import { ProductDTO } from '../products/product.dto.ts';
 
 export interface BarberDTO {
   id: string;
@@ -18,6 +19,7 @@ export interface BarberDTO {
   capacityConfig: CapacityConfig;
   dateOverrides: DateOverrideEntry[];
   services?: ServiceDTO[];
+  products?: ProductDTO[];
 }
 
 export interface DayAvailabilityDTO {
@@ -29,10 +31,15 @@ export interface DayAvailabilityDTO {
   maxCapacity: number;
   bookedCount: number;
   remainingSpots: number;
+  availableBarberIds?: string[];
   reason?: string;
 }
 
-export function toBarberDTO(doc: BarberDocument, services?: ServiceDTO[]): BarberDTO {
+export function toBarberDTO(
+  doc: BarberDocument,
+  services?: ServiceDTO[],
+  products?: ProductDTO[]
+): BarberDTO {
   return {
     id: doc._id.toString(),
     userId: doc.userId.toString(),
@@ -50,5 +57,6 @@ export function toBarberDTO(doc: BarberDocument, services?: ServiceDTO[]): Barbe
     capacityConfig: doc.capacityConfig,
     dateOverrides: doc.dateOverrides,
     ...(services ? { services } : {}),
+    ...(products ? { products } : {}),
   };
 }

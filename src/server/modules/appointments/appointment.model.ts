@@ -12,6 +12,14 @@ export interface ServiceSnapshot {
   price: number;
 }
 
+export interface ProductSupplementSnapshot {
+  productId: Types.ObjectId;
+  name: string;
+  description: string;
+  price: number;
+  imageUrl: string;
+}
+
 export interface AppointmentDocument extends Document {
   _id: Types.ObjectId;
   barberId: Types.ObjectId;
@@ -20,6 +28,8 @@ export interface AppointmentDocument extends Document {
   queueNumber: number;
   serviceId: Types.ObjectId;
   serviceSnapshot: ServiceSnapshot;
+  productSupplements: ProductSupplementSnapshot[];
+  totalPrice: number;
   bookingStatus: BookingStatus;
   checkInStatus: CheckInStatus;
   queueStatus: QueueStatus;
@@ -42,6 +52,17 @@ const serviceSnapshotSchema = new Schema<ServiceSnapshot>(
     description: { type: String, default: '' },
     durationMinutes: { type: Number, required: true, min: 5 },
     price: { type: Number, required: true, min: 0 },
+  },
+  { _id: false }
+);
+
+const productSupplementSnapshotSchema = new Schema<ProductSupplementSnapshot>(
+  {
+    productId: { type: Schema.Types.ObjectId, ref: 'Product', required: true },
+    name: { type: String, required: true, trim: true },
+    description: { type: String, default: '' },
+    price: { type: Number, required: true, min: 0 },
+    imageUrl: { type: String, default: '' },
   },
   { _id: false }
 );
@@ -76,6 +97,15 @@ const appointmentSchema = new Schema<AppointmentDocument>(
     serviceSnapshot: {
       type: serviceSnapshotSchema,
       required: true,
+    },
+    productSupplements: {
+      type: [productSupplementSnapshotSchema],
+      default: [],
+    },
+    totalPrice: {
+      type: Number,
+      required: false,
+      min: 0,
     },
     bookingStatus: {
       type: String,

@@ -27,8 +27,10 @@ import {
 } from '../../types/index.ts';
 import { formatShortTime } from '../../utils/dateUtils.ts';
 import { AdminSessionsView } from './AdminSessionsView.tsx';
+import { BarberHaircutsTab } from './BarberHaircutsTab.tsx';
+import { BarberProductsTab } from './BarberProductsTab.tsx';
 
-type AdminTab = 'queue' | 'schedule' | 'limits' | 'policy';
+type AdminTab = 'queue' | 'haircuts' | 'products' | 'schedule' | 'limits' | 'policy';
 type FilterStatus = 'all' | 'waiting' | 'notified' | 'in_service' | 'completed';
 
 export const AdminScreen: React.FC = () => {
@@ -168,6 +170,8 @@ export const AdminScreen: React.FC = () => {
       label: 'Queue',
       badge: waitingCount + notifiedCount > 0 ? waitingCount + notifiedCount : undefined,
     },
+    { id: 'haircuts', label: 'Haircuts', badge: activeBoBarber?.services?.length },
+    { id: 'products', label: 'Products', badge: activeBoBarber?.products?.length },
     { id: 'schedule', label: 'Schedule' },
     { id: 'limits', label: 'Limits' },
     { id: 'policy', label: 'Policy' },
@@ -234,29 +238,11 @@ export const AdminScreen: React.FC = () => {
         </button>
       </div>
 
-      {/* Horizontal Segmented Tab Bar */}
+      {/* Horizontal Scrollable Segmented Tab Bar */}
       <nav
-        aria-label="Admin Navigation Tabs"
-        className="relative p-1 bg-slate-100/90 rounded-2xl mb-4 flex items-center select-none overflow-hidden shrink-0 h-11 w-full"
+        aria-label="Barber Back-Office Tabs"
+        className="p-1 bg-slate-100/90 rounded-2xl mb-4 flex items-center gap-1 select-none overflow-x-auto no-scrollbar shrink-0 h-11 w-full"
       >
-        <motion.div
-          className="absolute top-1 bottom-1 rounded-xl bg-slate-950 shadow-xs pointer-events-none"
-          initial={false}
-          animate={{
-            left: `calc(4px + ${
-              activeTab === 'queue'
-                ? 0
-                : activeTab === 'schedule'
-                ? 1
-                : activeTab === 'limits'
-                ? 2
-                : 3
-            } * ((100% - 8px) / 4))`,
-            width: 'calc((100% - 8px) / 4)',
-          }}
-          transition={{ type: 'spring', stiffness: 500, damping: 38, mass: 0.8 }}
-        />
-
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
           return (
@@ -264,14 +250,16 @@ export const AdminScreen: React.FC = () => {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`relative z-10 flex-1 h-full rounded-xl transition-colors flex items-center justify-center gap-1.5 px-0.5 cursor-pointer select-none ${
-                isActive ? 'text-white' : 'text-slate-600 hover:text-slate-900'
+              className={`h-full rounded-xl transition-all flex items-center justify-center gap-1.5 px-3 cursor-pointer select-none shrink-0 ${
+                isActive
+                  ? 'bg-slate-950 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <span className="text-[11.5px] sm:text-xs font-bold whitespace-nowrap tracking-tight">
+              <span className="text-xs font-bold whitespace-nowrap tracking-tight">
                 {tab.label}
               </span>
-              {tab.badge !== undefined && (
+              {tab.badge !== undefined && tab.badge > 0 && (
                 <span
                   className={`text-[9.5px] font-black min-w-4 h-4 px-1 rounded-full shrink-0 flex items-center justify-center leading-none ${
                     isActive ? 'bg-amber-400 text-slate-950' : 'bg-amber-200/90 text-amber-950'
@@ -284,6 +272,12 @@ export const AdminScreen: React.FC = () => {
           );
         })}
       </nav>
+
+      {/* HAIRCUTS CRUD TAB */}
+      {activeTab === 'haircuts' && activeBoBarber && <BarberHaircutsTab barber={activeBoBarber} />}
+
+      {/* BARBER-SCOPED PRODUCTS CRUD TAB */}
+      {activeTab === 'products' && activeBoBarber && <BarberProductsTab barber={activeBoBarber} />}
 
       {/* TAB 1: DAILY CUSTOMER LIST & LIVE QUEUE ACTIONS */}
       {activeTab === 'queue' && (

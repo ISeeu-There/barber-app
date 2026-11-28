@@ -2,6 +2,7 @@ export type ScreenType =
   | 'splash'
   | 'auth'
   | 'home'
+  | 'haircut-details'
   | 'confirmation'
   | 'appointments'
   | 'queue'
@@ -55,9 +56,26 @@ export interface ServiceOption {
   barberId: string;
   name: string;
   description: string;
+  details: string;
+  imageUrl: string;
   durationMinutes: number;
   price: number;
+  rating: number;
+  reviewsCount: number;
+  productIds: string[];
   isActive: boolean;
+  sortOrder?: number;
+}
+
+export interface ProductOption {
+  id: string;
+  barberId: string;
+  name: string;
+  description: string;
+  price: number;
+  imageUrl: string;
+  isActive: boolean;
+  sortOrder?: number;
 }
 
 export interface Barber {
@@ -77,6 +95,19 @@ export interface Barber {
   capacityConfig: DailyCapacityConfig;
   dateOverrides: DateOverride[];
   services?: ServiceOption[];
+  products?: ProductOption[];
+}
+
+export interface BarberShop {
+  id: string;
+  name: string;
+  description: string;
+  wilayaCode: string;
+  wilayaName: string;
+  baladia: string;
+  barberCount: number;
+  barberIds: string[];
+  barbers: Barber[];
 }
 
 export interface DayAvailability {
@@ -88,6 +119,7 @@ export interface DayAvailability {
   maxCapacity: number;
   bookedCount: number;
   remainingSpots: number;
+  availableBarberIds?: string[];
   reason?: string;
 }
 
@@ -98,6 +130,14 @@ export interface DayOption {
   month: string;
   fullDate: string;
   isAvailable: boolean;
+}
+
+export interface ProductSupplementSnapshot {
+  productId: string;
+  name: string;
+  description: string;
+  price: number;
+  imageUrl: string;
 }
 
 export interface Appointment {
@@ -118,6 +158,8 @@ export interface Appointment {
     durationMinutes: number;
     price: number;
   };
+  productSupplements: ProductSupplementSnapshot[];
+  totalPrice: number;
   bookingStatus: BookingStatus;
   checkInStatus: CheckInStatus;
   queueStatus: QueueStatus;
@@ -273,6 +315,9 @@ export interface AdminBarberGroup {
   id: string;
   name: string;
   description: string;
+  wilayaCode: string;
+  wilayaName: string;
+  baladia: string;
   isActive: boolean;
   barberCount: number;
   barbers: Array<{
@@ -286,3 +331,5 @@ export interface AdminBarberGroup {
   createdAt: string;
   updatedAt: string;
 }
+
+export type AdminBarberShop = AdminBarberGroup;

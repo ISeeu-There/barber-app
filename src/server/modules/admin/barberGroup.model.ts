@@ -4,6 +4,9 @@ export interface BarberGroupDocument extends Document {
   _id: Types.ObjectId;
   name: string;
   description: string;
+  wilayaCode: string;
+  wilayaName: string;
+  baladia: string;
   barberIds: Types.ObjectId[];
   isActive: boolean;
   createdBy?: Types.ObjectId;
@@ -27,6 +30,27 @@ const barberGroupSchema = new Schema<BarberGroupDocument>(
       default: '',
       maxlength: 300,
     },
+    wilayaCode: {
+      type: String,
+      required: true,
+      trim: true,
+      default: '16',
+      maxlength: 4,
+    },
+    wilayaName: {
+      type: String,
+      required: true,
+      trim: true,
+      default: 'Alger',
+      maxlength: 80,
+    },
+    baladia: {
+      type: String,
+      required: true,
+      trim: true,
+      default: 'Alger Centre',
+      maxlength: 100,
+    },
     barberIds: {
       type: [{ type: Schema.Types.ObjectId, ref: 'Barber' }],
       default: [],
@@ -46,6 +70,8 @@ const barberGroupSchema = new Schema<BarberGroupDocument>(
     strict: true,
   }
 );
+
+barberGroupSchema.index({ wilayaCode: 1, baladia: 1, isActive: 1 });
 
 export const BarberGroupModel =
   (mongoose.models.BarberGroup as mongoose.Model<BarberGroupDocument>) ||

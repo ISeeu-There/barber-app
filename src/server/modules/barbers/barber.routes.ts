@@ -6,6 +6,7 @@ import { barberService } from './barber.service.ts';
 import { appointmentService } from '../appointments/appointment.service.ts';
 import { queueService } from '../queue/queue.service.ts';
 import { DATE_KEY_REGEX } from '../../core/utils/dateKey.ts';
+import { optimizedImageSchema } from '../../core/utils/imageValidation.ts';
 
 export const barbersRouter = Router();
 
@@ -50,8 +51,41 @@ const dateOverridesSchema = z.object({
 const createServiceSchema = z.object({
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(400).optional(),
+  details: z.string().trim().max(800).optional(),
+  imageUrl: optimizedImageSchema.optional(),
   durationMinutes: z.number().int().min(5).max(240),
   price: z.number().min(0),
+  rating: z.number().min(0).max(5).optional(),
+  reviewsCount: z.number().int().min(0).optional(),
+  productIds: z.array(z.string().trim().min(1)).optional(),
+});
+
+const updateServiceSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  description: z.string().trim().max(400).optional(),
+  details: z.string().trim().max(800).optional(),
+  imageUrl: optimizedImageSchema.optional(),
+  durationMinutes: z.number().int().min(5).max(240).optional(),
+  price: z.number().min(0).optional(),
+  rating: z.number().min(0).max(5).optional(),
+  reviewsCount: z.number().int().min(0).optional(),
+  productIds: z.array(z.string().trim().min(1)).optional(),
+  isActive: z.boolean().optional(),
+});
+
+const createProductSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(400).optional(),
+  price: z.number().min(0),
+  imageUrl: optimizedImageSchema.optional(),
+});
+
+const updateProductSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  description: z.string().trim().max(400).optional(),
+  price: z.number().min(0).optional(),
+  imageUrl: optimizedImageSchema.optional(),
+  isActive: z.boolean().optional(),
 });
 
 barbersRouter.get('/', async (_req: Request, res: Response, next: NextFunction) => {
@@ -123,6 +157,110 @@ barbersRouter.post(
         req.authUser!
       );
       res.status(201).json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+barbersRouter.patch(
+  '/:barberId/services/:serviceId',
+  authenticate,
+  requireRole('barber'),
+  validate({ body: updateServiceSchema }),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await barberService.updateService(
+        String(req.params.barberId),
+        String(req.params.serviceId),
+        req.body,
+        req.authUser!
+      );
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+barbersRouter.delete(
+  '/:barberId/services/:serviceId',
+  authenticate,
+  requireRole('barber'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await barberService.deleteService(
+        String(req.params.barberId),
+        String(req.params.serviceId),
+        req.authUser!
+      );
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+barbersRouter.get('/:barberId/products', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await barberService.listProducts(String(req.params.barberId), false);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+barbersRouter.post(
+  '/:barberId/products',
+  authenticate,
+  requireRole('barber'),
+  validate({ body: createProductSchema }),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await barberService.createProduct(
+        String(req.params.barberId),
+        req.body,
+        req.authUser!
+      );
+      res.status(201).json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+barbersRouter.patch(
+  '/:barberId/products/:productId',
+  authenticate,
+  requireRole('barber'),
+  validate({ body: updateProductSchema }),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await barberService.updateProduct(
+        String(req.params.barberId),
+        String(req.params.productId),
+        req.body,
+        req.authUser!
+      );
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+barbersRouter.delete(
+  '/:barberId/products/:productId',
+  authenticate,
+  requireRole('barber'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await barberService.deleteProduct(
+        String(req.params.barberId),
+        String(req.params.productId),
+        req.authUser!
+      );
+      res.json({ success: true, data });
     } catch (err) {
       next(err);
     }

@@ -5,8 +5,13 @@ export interface ServiceDocument extends Document {
   barberId: Types.ObjectId;
   name: string;
   description: string;
+  details: string;
+  imageUrl: string;
   durationMinutes: number;
   price: number;
+  rating: number;
+  reviewsCount: number;
+  productIds: Types.ObjectId[];
   isActive: boolean;
   sortOrder: number;
   createdAt: Date;
@@ -34,6 +39,18 @@ const serviceSchema = new Schema<ServiceDocument>(
       default: '',
       maxlength: 400,
     },
+    details: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: 800,
+    },
+    imageUrl: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: 360000,
+    },
     durationMinutes: {
       type: Number,
       required: true,
@@ -44,6 +61,21 @@ const serviceSchema = new Schema<ServiceDocument>(
       type: Number,
       required: true,
       min: 0,
+    },
+    rating: {
+      type: Number,
+      default: 4.8,
+      min: 0,
+      max: 5,
+    },
+    reviewsCount: {
+      type: Number,
+      default: 24,
+      min: 0,
+    },
+    productIds: {
+      type: [{ type: Schema.Types.ObjectId, ref: 'Product' }],
+      default: [],
     },
     isActive: {
       type: Boolean,

@@ -84,7 +84,7 @@ Instead of rigid time-slot scheduling, clients pick a **barber, date, and servic
 | :--- | :--- | :--- | :--- |
 | **`client`** | `atoutassem@gmail.com` / `Barberly2026!` | Browse barbers & daily availability, create/cancel own bookings, self check-in, view live queue & notifications, manage own profile. | Accessing Barber Back-Office, Admin Portal, or another client's tickets. |
 | **`barber`** | `yassine@barberly.app` / `Barber2026!` (also `omar@`, `rami@`) | Lands **directly in Barber Back-Office** (`AdminScreen`). Manage own chair's queue (`check-in`, `notify`, `notify-next`, `start`, `complete`, `skip`, `cancel`, safeguarded `reset`), edit own working days, capacity limits, date overrides, services, and queue policy. | Booking client appointments (`POST /api/appointments` returns `403`), accessing client booking views (`Home`, `Appointments`, `BottomNav`), managing another barber's chair, or accessing `/api/admin/*`. |
-| **`admin`** | `admin@barberly.app` / `Admin2026!` | Lands **directly in Admin Portal** (`AdminSessionsView`). **Strictly scoped** to creating/activating Barbers (`POST /api/admin/barbers`, `PATCH /api/admin/barbers/:id/status`), creating/editing/deleting Barber Groups/Sessions that count barbers (`/api/admin/groups`), and reading audit logs. | Accessing barber chair queues or queue actions, modifying barber schedules/capacities, or booking/managing client appointments. |
+| **`admin`** | `admin@barberly.app` / `Admin2026!` | Lands **directly in Admin Portal** (`AdminSessionsView`). **Strictly scoped** to creating/activating Barbers (`POST /api/admin/barbers`, `PATCH /api/admin/barbers/:id/status`), creating/editing/deleting **Barber Shops** with Algeria Wilaya (01–69) & Baladia locations that group and count barbers (`/api/admin/shops`), and reading audit logs. | Accessing barber chair queues or queue actions, modifying barber schedules/capacities, or booking/managing client appointments. |
 
 ---
 
@@ -96,12 +96,13 @@ Instead of rigid time-slot scheduling, clients pick a **barber, date, and servic
 | :--- | :--- | :--- | :--- |
 | **Splash** | `SplashScreen.tsx` | Public / Entry | Animated barber pole loading splash; routes unauthenticated users to `AuthScreen` and authenticated users to `Home` (`client`) or `AdminScreen` (`barber`/`admin`). |
 | **Auth** | `AuthScreen.tsx` | Guest | Login & Registration forms, quick-fill seeded account helpers (`Client`, `Barber`, `Admin`), and OTP verification UI (currently bypassed during registration while `ENABLE_REGISTRATION_OTP=false`). |
-| **Home (Client Booking)** | `HomeScreen.tsx` | `client` only | Barber horizontal selector, service cards, horizontal daily capacity picker (`SelectDayPicker`), and single-tap immediate booking CTA (no time slots). |
-| **Confirmation** | `ConfirmationScreen.tsx` | `client` only | Displays newly confirmed daily booking, issued queue ticket number, service summary, and CTA to enter the Live Queue. |
-| **Appointments** | `AppointmentsScreen.tsx` | `client` only | Lists upcoming and historical bookings (`bookingStatus`, `queueStatus`, `checkInStatus`), check-in action, cancel action, and jump-to-live-queue. |
+| **Home (Client Booking)** | `HomeScreen.tsx` | `client` only | Algeria **69 Wilayas + Baladia** location filter, **Barber Shop** selector, shop-scoped daily capacity picker (`SelectDayPicker`), barbers inside the selected shop, Haircut visual cards (`All`/`Saved` favorites, star ratings & review counts, photos) linking to `HaircutDetailsScreen`. |
+| **Haircut Details** | `HaircutDetailsScreen.tsx` | `client` only | Dedicated haircut detail & checkout screen showing full haircut photo, description/details, rating, selected appointment day (with inline change-day picker), selectable barber-configured product supplements (e.g., Protein, Keratin) filtered by `service.productIds`, total price bar, and Confirmation Alert modal. |
+| **Confirmation** | `ConfirmationScreen.tsx` | `client` only | Displays newly confirmed daily booking, issued queue ticket number, haircut + product supplement breakdown with `totalPrice`, and CTA to enter the Live Queue. |
+| **Appointments** | `AppointmentsScreen.tsx` | `client` only | Lists upcoming and historical bookings (`bookingStatus`, `queueStatus`, `checkInStatus`), product supplement badges, check-in action, cancel action, and jump-to-live-queue. |
 | **Live Queue** | `QueueScreen.tsx` | `client` only | Real-time client queue tracker updated via SSE: barber info, queue ticket `#`, `X people ahead of you`, check-in toggle, manual `"It's almost your turn!"` alert banner, and in-chair / completed states. |
-| **Barber Back-Office** | `AdminScreen.tsx` | `barber` only | 4 tabs: **Queue** (daily customer list, green **Notify** buttons, **Notify Next**, Check-In, Start Service, Complete, Skip, Cancel, Safeguarded Reset), **Schedule** (working days/hours), **Limits** (daily capacity & auto-close), and **Policy** (`hybrid` / `fifo` / `checked_in_first`). |
-| **Admin Portal** | `AdminSessionsView.tsx` | `admin` only | 2 tabs: **Groups (Sessions)** (create/edit/delete barber groups showing live `barberCount` badges and assigned barbers) and **Barbers** (create new barber + chair + default service + optional group, toggle active/inactive). |
+| **Barber Back-Office** | `AdminScreen.tsx` | `barber` only | 6 tabs: **Queue** (daily customer list, green **Notify** buttons, **Notify Next**, Check-In, Start Service, Complete, Skip, Cancel, Safeguarded Reset), **Haircuts** (`BarberHaircutsTab.tsx` CRUD + client-side Canvas image optimization), **Products** (`BarberProductsTab.tsx` CRUD strictly scoped to `barber:id`), **Schedule** (working days/hours), **Limits** (daily capacity & auto-close), and **Policy** (`hybrid` / `fifo` / `checked_in_first`). |
+| **Admin Portal** | `AdminSessionsView.tsx` | `admin` only | 2 tabs: **Barber Shops** (create/edit/delete Barber Shops with Algeria Wilaya 01–69 & Baladia selectors, live `barberCount` badges, and assigned barbers) and **Barbers** (create new barber + chair + default service + optional Barber Shop, toggle active/inactive). |
 | **Profile** | `ProfileScreen.tsx` | All authenticated | Account Settings modal (photo upload/presets, name, password change), Help/About modals, role badge, portal shortcut (`Admin Portal` or `Barber Back-Office`), and Logout. |
 
 ### Shared UI & Navigation (`src/components/`)
@@ -123,13 +124,14 @@ All schemas enforce `strict: true` and Mongoose `timestamps: true` where applica
 | :--- | :--- | :--- | :--- |
 | **`User`** | `modules/users/user.model.ts` | `name`, `email`, `phone`, `passwordHash` (Argon2id), `role` (`client\|barber\|admin`), `avatarUrl`, `isEmailVerified`, `pushSubscriptions[]`. | Unique index on `email`. |
 | **`Barber`** | `modules/barbers/barber.model.ts` | `userId`, `slug`, `name`, `roleTitle`, `chairNumber`, `rating`, `specialties`, `workingDays[]`, `capacityConfig` (`maxClientsPerDay`, `autoCloseWhenFull`, `allowWalkIns`, `queuePolicy`, `noShowGraceMinutes`), `dateOverrides[]`, `isActive`. | Unique indexes on `userId`, `slug`, and `chairNumber`. |
-| **`Service`** | `modules/services/service.model.ts` | `barberId`, `name`, `description`, `durationMinutes`, `price`, `isActive`, `sortOrder`. | Compound `{ barberId, name }` unique; `{ barberId, isActive }`. |
-| **`Appointment`** | `modules/appointments/appointment.model.ts` | `barberId`, `clientId`, `dateKey` (`YYYY-MM-DD`), `queueNumber`, `serviceId`, `serviceSnapshot` (frozen price/duration/name), `bookingStatus`, `checkInStatus`, `queueStatus`, lifecycle timestamps, `idempotencyKey`. | Unique `{ barberId, dateKey, queueNumber }`; sparse unique `{ clientId, idempotencyKey }`; query indexes on `{ clientId, createdAt }`, `{ barberId, dateKey, bookingStatus }`. |
+| **`Service`** | `modules/services/service.model.ts` | `barberId`, `name`, `description`, `details`, `imageUrl` (Canvas-optimized WebP/JPEG data URL or HTTPS), `durationMinutes`, `price`, `rating`, `reviewsCount`, `productIds[]` (ref `Product`), `isActive`, `sortOrder`. | Compound `{ barberId, name }` unique; `{ barberId, isActive }`. |
+| **`Product`** | `modules/products/product.model.ts` | `barberId` (indexed), `name`, `description`, `price`, `imageUrl`, `isActive`, `sortOrder`. Strictly scoped per barber (`barber:id`) for haircut supplements. | Compound `{ barberId, name }` unique; `{ barberId, isActive }`. |
+| **`Appointment`** | `modules/appointments/appointment.model.ts` | `barberId`, `clientId`, `dateKey` (`YYYY-MM-DD`), `queueNumber`, `serviceId`, `serviceSnapshot`, `productSupplements[]`, `totalPrice`, `bookingStatus`, `checkInStatus`, `queueStatus`, lifecycle timestamps, `idempotencyKey`. | Unique `{ barberId, dateKey, queueNumber }`; sparse unique `{ clientId, idempotencyKey }`; query indexes on `{ clientId, createdAt }`, `{ barberId, dateKey, bookingStatus }`. |
 | **`QueueSession`** | `modules/queue/queueSession.model.ts` | One per barber/day: `barberId`, `dateKey`, `lastIssuedTicket`, `activeBookingsCount`, `currentServing`, `status` (`open\|closed`), `entries[]`, `version` (optimistic locking). | Unique `{ barberId, dateKey }`. |
 | **`OtpCode`** | `modules/auth/otp.model.ts` | `email`, `codeHash` (HMAC-SHA256), `purpose`, `attempts`, `maxAttempts`, `expiresAt`, `consumedAt`. | MongoDB TTL index on `expiresAt` (`expireAfterSeconds: 0`); `{ email, purpose, createdAt }`. |
 | **`RefreshToken`** | `modules/auth/refreshToken.model.ts` | `userId`, `tokenHash` (SHA-256), `familyId`, `parentTokenHash`, `replacedByTokenHash`, `revokedAt`, `expiresAt` (supports rotation & reuse detection). | Unique `tokenHash`; TTL index on `expiresAt`; `{ userId, familyId }`. |
 | **`Notification`** | `modules/notifications/notification.model.ts` | `recipientId`, `appointmentId`, `type`, `channel` (`in_app\|web_push\|fcm`), `title`, `message`, `deliveryStatus`, `idempotencyKey`, `sentAt`, `readAt`. | Sparse unique `{ appointmentId, type, idempotencyKey }`; `{ recipientId, createdAt }`. |
-| **`BarberGroup`** | `modules/admin/barberGroup.model.ts` | `name`, `description`, `barberIds[]` (ref `Barber`), `isActive`, `createdBy`. Groups ("Sessions") that organize & count barbers. | Unique index on `name`; index on `isActive`. |
+| **`BarberGroup`** | `modules/admin/barberGroup.model.ts` | `name`, `description`, `wilayaCode` (`01`–`69`), `wilayaName`, `baladia`, `barberIds[]` (ref `Barber`), `isActive`, `createdBy`. Represents a **Barber Shop** with Algeria location & assigned barbers. | Unique index on `name`; indexes on `isActive`, `{ wilayaCode, baladia }`. |
 | **`AuditLog`** | `modules/admin/auditLog.model.ts` | `actorId`, `actorRole`, `action`, `entityType`, `entityId`, `before`, `after`, `metadata`. | `{ entityType, entityId, createdAt }`; `{ actorId, createdAt }`. |
 | **`OutboxEvent`** | `infrastructure/outbox/outboxEvent.model.ts` | `eventType`, `aggregateType`, `aggregateId`, `payload`, `status` (`pending\|processing\|published\|failed`), `attempts`, `nextRetryAt`, `publishedAt`. | `{ status, nextRetryAt, createdAt }`. |
 | **`Migration`** | `core/database/migrations.ts` | `version`, `description`, `appliedAt` tracking applied seed/index migrations. | Unique index on `version`. |
@@ -166,15 +168,27 @@ Base prefix: `/api` — Interactive Swagger UI at **`GET /api/docs`** and OpenAP
 | `POST /api/users/me/password` | Bearer JWT | Verify current Argon2id password and update password. |
 | `POST /api/users/me/push-subscription` | Bearer JWT | Register browser Web Push `PushSubscription` (`endpoint`, `keys.p256dh`, `keys.auth`). |
 
+### Barber Shops (`/api/shops`)
+| Method & Path | Auth | Description |
+| :--- | :--- | :--- |
+| `GET /api/shops` | Public | List active Barber Shops filterable by `?wilayaCode=&baladia=` across Algeria's 69 wilayas, with populated barbers, haircuts, and barber-scoped products. |
+| `GET /api/shops/:shopId/availability` | Public | Compute aggregated daily capacity availability across all active barbers in the selected Barber Shop (`?from=YYYY-MM-DD&days=35`), returning `availableBarberIds` per day. |
+
 ### Barbers & Chair Back-Office (`/api/barbers`)
 | Method & Path | Auth | Description |
 | :--- | :--- | :--- |
-| `GET /api/barbers` | Public | List active barbers with services, working days, and capacity configs. |
+| `GET /api/barbers` | Public | List active barbers with haircuts, barber-scoped products, working days, and capacity configs. |
 | `GET /api/barbers/:barberId` | Public | Get barber details by ID or slug. |
 | `GET /api/barbers/:barberId/availability` | Public | Compute daily capacity availability window (`?from=YYYY-MM-DD&days=30`). |
-| `GET /api/barbers/:barberId/services` | Public | List services for a barber. |
+| `GET /api/barbers/:barberId/services` | Public | List haircuts for a barber. |
+| `GET /api/barbers/:barberId/products` | Public | List product supplements scoped to `barberId`. |
 | `GET /api/barbers/me/profile` | `barber` | Resolve logged-in barber's chair profile. |
-| `POST /api/barbers/:barberId/services` | `barber` (owner) | Create a new service on own chair. |
+| `POST /api/barbers/:barberId/services` | `barber` (owner) | Create a haircut (`name`, `description`, `details`, optimized `imageUrl`, `durationMinutes`, `price`, optional `productIds`) on own chair. |
+| `PATCH /api/barbers/:barberId/services/:serviceId` | `barber` (owner) | Update haircut metadata, optimized photo, duration, price, or linked `productIds`. |
+| `DELETE /api/barbers/:barberId/services/:serviceId` | `barber` (owner) | Delete a haircut from own chair. |
+| `POST /api/barbers/:barberId/products` | `barber` (owner) | Create a product supplement (`name`, `description`, `price`, optimized `imageUrl`) scoped to `barberId`. |
+| `PATCH /api/barbers/:barberId/products/:productId` | `barber` (owner) | Update a product owned by `barberId`. |
+| `DELETE /api/barbers/:barberId/products/:productId` | `barber` (owner) | Delete a product owned by `barberId`. |
 | `PATCH /api/barbers/:barberId/working-days` | `barber` (owner) | Update 7-day working schedule & hours. |
 | `PATCH /api/barbers/:barberId/capacity` | `barber` (owner) | Update `maxClientsPerDay`, `autoCloseWhenFull`, `allowWalkIns`, `queuePolicy`, `noShowGraceMinutes`. |
 | `PUT /api/barbers/:barberId/date-overrides` | `barber` (owner) | Set holiday closures or single-day capacity overrides. |
@@ -214,10 +228,10 @@ Base prefix: `/api` — Interactive Swagger UI at **`GET /api/docs`** and OpenAP
 | `GET /api/admin/barbers` | `admin` | List all barbers, chair numbers, capacities, and assigned groups. |
 | `POST /api/admin/barbers` | `admin` | Transactionally create `User(role: 'barber')`, `Barber` chair profile, default `'Signature Haircut'` `Service`, optional `BarberGroup` membership, and `AuditLog`. |
 | `PATCH /api/admin/barbers/:barberId/status` | `admin` | Activate or deactivate a barber (`isActive`). |
-| `GET /api/admin/groups` | `admin` | List all Barber Groups ("Sessions") with `barberCount` and populated barbers. |
-| `POST /api/admin/groups` | `admin` | Create a new Barber Group and assign barbers. |
-| `PATCH /api/admin/groups/:groupId` | `admin` | Update group name, description, active state, or assigned barbers. |
-| `DELETE /api/admin/groups/:groupId` | `admin` | Delete a Barber Group. |
+| `GET /api/admin/shops` *(alias `/groups`)* | `admin` | List all Barber Shops with Wilaya/Baladia, `barberCount`, and populated barbers. |
+| `POST /api/admin/shops` *(alias `/groups`)* | `admin` | Create a new Barber Shop with Algeria `wilayaCode`, `baladia`, and assigned barbers. |
+| `PATCH /api/admin/shops/:groupId` *(alias `/groups`)* | `admin` | Update Barber Shop name, description, Wilaya/Baladia, active state, or assigned barbers. |
+| `DELETE /api/admin/shops/:groupId` *(alias `/groups`)* | `admin` | Delete a Barber Shop. |
 | `GET /api/admin/audit-logs` | `admin` | Paginated administrative audit logs. |
 
 ---

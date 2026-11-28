@@ -9,6 +9,7 @@ import {
   Bell,
   Scissors,
   MapPinCheck,
+  ShoppingBag,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import { Appointment } from '../../types/index.ts';
@@ -147,9 +148,23 @@ export const AppointmentsScreen: React.FC = () => {
                       <p className="text-xs text-slate-500 truncate flex items-center gap-1 mt-0.5">
                         <Scissors className="w-3 h-3 text-slate-400 shrink-0" />
                         <span>
-                          {apt.serviceSnapshot.name} · ${apt.serviceSnapshot.price}
+                          {apt.serviceSnapshot.name} · $
+                          {apt.totalPrice ?? apt.serviceSnapshot.price}
                         </span>
                       </p>
+                      {apt.productSupplements && apt.productSupplements.length > 0 && (
+                        <div className="flex items-center gap-1 flex-wrap mt-1">
+                          {apt.productSupplements.map((sup) => (
+                            <span
+                              key={sup.productId}
+                              className="inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200/70"
+                            >
+                              <ShoppingBag className="w-2.5 h-2.5" />
+                              {sup.name} (+${sup.price})
+                            </span>
+                          ))}
+                        </div>
+                      )}
                       <div className="flex items-center gap-2 text-[10px] font-bold mt-1">
                         <span
                           className={`inline-flex items-center gap-1 ${

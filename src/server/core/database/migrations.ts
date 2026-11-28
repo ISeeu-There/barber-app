@@ -4,6 +4,7 @@ import { OtpCodeModel } from '../../modules/auth/otp.model.ts';
 import { RefreshTokenModel } from '../../modules/auth/refreshToken.model.ts';
 import { BarberModel, WorkingDayEntry } from '../../modules/barbers/barber.model.ts';
 import { ServiceModel } from '../../modules/services/service.model.ts';
+import { ProductModel } from '../../modules/products/product.model.ts';
 import { AppointmentModel } from '../../modules/appointments/appointment.model.ts';
 import { QueueSessionModel } from '../../modules/queue/queueSession.model.ts';
 import { NotificationModel } from '../../modules/notifications/notification.model.ts';
@@ -49,6 +50,7 @@ export async function syncAllDatabaseIndexes(): Promise<void> {
     RefreshTokenModel.syncIndexes(),
     BarberModel.syncIndexes(),
     ServiceModel.syncIndexes(),
+    ProductModel.syncIndexes(),
     AppointmentModel.syncIndexes(),
     QueueSessionModel.syncIndexes(),
     NotificationModel.syncIndexes(),
@@ -63,9 +65,7 @@ export async function runMigrationsAndSeed(): Promise<void> {
   await syncAllDatabaseIndexes();
 
   const existingV1 = await MigrationModel.findOne({ version: '2026_11_16_001_initial_daily_queue' });
-  if (existingV1) {
-    return;
-  }
+  if (!existingV1) {
 
   // Ensure initial accounts exist idempotently
   const [clientHash, barberHash, adminHash] = await Promise.all([
@@ -438,16 +438,22 @@ export async function runMigrationsAndSeed(): Promise<void> {
     }
   }
 
-  // Seed an initial group/session containing the initial barbers
-  const allSeededBarbers = await BarberModel.find({}).select('_id').lean();
+  // Seed an initial Barber Shop containing the initial barbers
+  const allSeededBarbers = await BarberModel.find({}).select('_id slug').lean();
   if (allSeededBarbers.length > 0) {
+    const algerIds = allSeededBarbers
+      .filter((b) => b.slug === 'yassine' || b.slug === 'omar')
+      .map((b) => b._id);
     await BarberGroupModel.findOneAndUpdate(
       { name: 'Main Studio' },
       {
         $setOnInsert: {
           name: 'Main Studio',
-          description: 'Primary barbershop studio session',
-          barberIds: allSeededBarbers.map((b) => b._id),
+          description: 'Primary barbershop studio in central Algiers',
+          wilayaCode: '16',
+          wilayaName: 'Alger',
+          baladia: 'Alger Centre',
+          barberIds: algerIds.length > 0 ? algerIds : allSeededBarbers.map((b) => b._id),
           isActive: true,
         },
       },
@@ -455,8 +461,285 @@ export async function runMigrationsAndSeed(): Promise<void> {
     );
   }
 
-  await MigrationModel.create({
-    version: '2026_11_16_001_initial_daily_queue',
-    description: 'Initial indexes and seed data for daily booking and hybrid live queue',
+    await MigrationModel.create({
+      version: '2026_11_16_001_initial_daily_queue',
+      description: 'Initial indexes and seed data for daily booking and hybrid live queue',
+    });
+  }
+
+  // v2 migration: Barber Shop locations, haircut details, and barber-scoped supplement products
+  const existingV2 = await MigrationModel.findOne({ version: '2026_11_21_002_shops_haircuts_products' });
+  if (!existingV2) {
+    await BarberGroupModel.updateMany(
+      { $or: [{ wilayaCode: { $exists: false } }, { wilayaCode: '' }] },
+      { $set: { wilayaCode: '16', wilayaName: 'Alger', baladia: 'Alger Centre' } }
+    );
+
+    const [yassine, omar, rami] = await Promise.all([
+      BarberModel.findOne({ slug: 'yassine' }).lean(),
+      BarberModel.findOne({ slug: 'omar' }).lean(),
+      BarberModel.findOne({ slug: 'rami' }).lean(),
+    ]);
+
+    if (rami) {
+      await BarberGroupModel.findOneAndUpdate(
+        { name: 'Oran Barber Lounge' },
+        {
+          $setOnInsert: {
+            name: 'Oran Barber Lounge',
+            description: 'Modern grooming & taper studio in Bir El Djir, Oran',
+            wilayaCode: '31',
+            wilayaName: 'Oran',
+            baladia: 'Bir El Djir',
+            barberIds: [rami._id],
+            isActive: true,
+          },
+        },
+        { upsert: true }
+      );
+    }
+
+    // Backfill haircut details on seeded services if blank
+    await ServiceModel.updateMany(
+      { $or: [{ details: { $exists: false } }, { details: '' }] },
+      {
+        $set: {
+          details:
+            'Includes consultation, precision clipper & scissor work, neck razor clean-up, and styling finish.',
+        },
+      }
+    );
+
+    // Seed starter barber-scoped supplement products (strictly tied to barberId)
+    const productSeeds: Array<{
+      barberId: mongoose.Types.ObjectId;
+      items: Array<{ name: string; description: string; price: number; sortOrder: number }>;
+    }> = [];
+
+    if (yassine) {
+      productSeeds.push({
+        barberId: yassine._id,
+        items: [
+          {
+            name: 'Matte Styling Clay (100g)',
+            description: 'Strong matte hold without shine, ideal for textured crops and fades.',
+            price: 12,
+            sortOrder: 1,
+          },
+          {
+            name: 'Argan & Cedar Beard Elixir',
+            description: 'Cold-pressed Moroccan argan oil to soften coarse beard hair and hydrate skin.',
+            price: 15,
+            sortOrder: 2,
+          },
+        ],
+      });
+    }
+
+    if (omar) {
+      productSeeds.push({
+        barberId: omar._id,
+        items: [
+          {
+            name: 'Classic Pomade Water-Soluble',
+            description: 'Clean medium-shine control for timeless side parts and scissor cuts.',
+            price: 14,
+            sortOrder: 1,
+          },
+          {
+            name: 'Soothing Post-Shave Balm',
+            description: 'Alcohol-free chamomile lotion for razor-smooth comfort.',
+            price: 11,
+            sortOrder: 2,
+          },
+        ],
+      });
+    }
+
+    if (rami) {
+      productSeeds.push({
+        barberId: rami._id,
+        items: [
+          {
+            name: 'Sea Salt Volume Spray',
+            description: 'Lightweight texture mist for natural volume and pre-blowout lift.',
+            price: 10,
+            sortOrder: 1,
+          },
+        ],
+      });
+    }
+
+    for (const group of productSeeds) {
+      for (const item of group.items) {
+        await ProductModel.findOneAndUpdate(
+          { barberId: group.barberId, name: item.name },
+          {
+            $setOnInsert: {
+              barberId: group.barberId,
+              name: item.name,
+              description: item.description,
+              price: item.price,
+              imageUrl: '',
+              isActive: true,
+              sortOrder: item.sortOrder,
+            },
+          },
+          { upsert: true }
+        );
+      }
+    }
+
+    await MigrationModel.create({
+      version: '2026_11_21_002_shops_haircuts_products',
+      description: 'Barber shop wilaya/baladia locations, haircut details, and barber-scoped product supplements',
+    });
+  }
+
+  // v3 migration: Haircut ratings + Protein/Keratin treatment products linked per haircut
+  const existingV3 = await MigrationModel.findOne({
+    version: '2026_11_22_003_haircut_ratings_and_products',
   });
+  if (!existingV3) {
+    const [yassine, omar, rami] = await Promise.all([
+      BarberModel.findOne({ slug: 'yassine' }).lean(),
+      BarberModel.findOne({ slug: 'omar' }).lean(),
+      BarberModel.findOne({ slug: 'rami' }).lean(),
+    ]);
+
+    const extraTreatmentSeeds: Array<{
+      barberId: mongoose.Types.ObjectId;
+      items: Array<{ name: string; description: string; price: number; sortOrder: number }>;
+    }> = [];
+
+    if (yassine) {
+      extraTreatmentSeeds.push({
+        barberId: yassine._id,
+        items: [
+          {
+            name: 'Protein Hair Repair Treatment',
+            description: 'Deep keratin-protein infusion to strengthen texture & add natural silkiness.',
+            price: 18,
+            sortOrder: 3,
+          },
+          {
+            name: 'Keratin Smoothing Serum',
+            description: 'Anti-frizz keratin coat for sleek finish and humidity protection.',
+            price: 25,
+            sortOrder: 4,
+          },
+        ],
+      });
+    }
+
+    if (omar) {
+      extraTreatmentSeeds.push({
+        barberId: omar._id,
+        items: [
+          {
+            name: 'Protein Scalp & Hair Boost',
+            description: 'Restorative protein mask for thicker-feeling, healthy scissor cuts.',
+            price: 16,
+            sortOrder: 3,
+          },
+          {
+            name: 'Keratin Softening Complex',
+            description: 'Smooths unruly waves with vitamin-rich keratin finish.',
+            price: 22,
+            sortOrder: 4,
+          },
+        ],
+      });
+    }
+
+    if (rami) {
+      extraTreatmentSeeds.push({
+        barberId: rami._id,
+        items: [
+          {
+            name: 'Keratin Straight & Shine Care',
+            description: 'Pro-grade keratin treatment paired with blow-dry styling.',
+            price: 24,
+            sortOrder: 2,
+          },
+          {
+            name: 'Protein Curl Defining Cream',
+            description: 'Lightweight protein complex for defined waves without stiffness.',
+            price: 15,
+            sortOrder: 3,
+          },
+        ],
+      });
+    }
+
+    for (const group of extraTreatmentSeeds) {
+      for (const item of group.items) {
+        await ProductModel.findOneAndUpdate(
+          { barberId: group.barberId, name: item.name },
+          {
+            $setOnInsert: {
+              barberId: group.barberId,
+              name: item.name,
+              description: item.description,
+              price: item.price,
+              imageUrl: '',
+              isActive: true,
+              sortOrder: item.sortOrder,
+            },
+          },
+          { upsert: true }
+        );
+      }
+    }
+
+    // Link barber-specific products & realistic ratings onto seeded haircuts
+    const ratingPresets: Record<string, { rating: number; reviewsCount: number }> = {
+      'Skin Fade & Beard Sculpting': { rating: 4.9, reviewsCount: 118 },
+      'Classic Haircut': { rating: 4.8, reviewsCount: 84 },
+      'Hot Towel Shave & Styling': { rating: 4.9, reviewsCount: 67 },
+      'Classic Gentleman Cut': { rating: 4.8, reviewsCount: 73 },
+      'Beard Trim & Conditioning': { rating: 4.7, reviewsCount: 41 },
+      'Taper Fade & Line-Up': { rating: 4.8, reviewsCount: 59 },
+      'Full Grooming Package': { rating: 4.9, reviewsCount: 52 },
+    };
+
+    for (const barberDoc of [yassine, omar, rami]) {
+      if (!barberDoc) continue;
+      const [barberServices, barberProducts] = await Promise.all([
+        ServiceModel.find({ barberId: barberDoc._id }),
+        ProductModel.find({ barberId: barberDoc._id }).sort({ sortOrder: 1 }).lean(),
+      ]);
+      const allProdIds = barberProducts.map((p) => p._id);
+
+      for (let i = 0; i < barberServices.length; i++) {
+        const svc = barberServices[i];
+        const preset = ratingPresets[svc.name] || { rating: 4.8, reviewsCount: 32 };
+        let configuredIds = allProdIds;
+        if (allProdIds.length >= 3) {
+          // Tailor different product sets per haircut so switching haircuts shows barber-configured items
+          if (i === 0) configuredIds = allProdIds.slice(0, 3);
+          else if (i === 1) configuredIds = allProdIds.filter((_, idx) => idx === 0 || idx >= 2);
+          else configuredIds = allProdIds.slice(1);
+        }
+
+        await ServiceModel.updateOne(
+          { _id: svc._id },
+          {
+            $set: {
+              rating: preset.rating,
+              reviewsCount: preset.reviewsCount,
+              ...(svc.productIds && svc.productIds.length > 0
+                ? {}
+                : { productIds: configuredIds }),
+            },
+          }
+        );
+      }
+    }
+
+    await MigrationModel.create({
+      version: '2026_11_22_003_haircut_ratings_and_products',
+      description: 'Haircut ratings, Protein/Keratin treatment products, and per-haircut product links',
+    });
+  }
 }

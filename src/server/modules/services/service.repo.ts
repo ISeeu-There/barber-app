@@ -23,8 +23,13 @@ export class ServiceRepository {
       barberId: Types.ObjectId;
       name: string;
       description?: string;
+      details?: string;
+      imageUrl?: string;
       durationMinutes: number;
       price: number;
+      rating?: number;
+      reviewsCount?: number;
+      productIds?: Types.ObjectId[];
       sortOrder?: number;
     },
     session?: ClientSession
@@ -38,8 +43,13 @@ export class ServiceRepository {
     updates: Partial<{
       name: string;
       description: string;
+      details: string;
+      imageUrl: string;
       durationMinutes: number;
       price: number;
+      rating: number;
+      reviewsCount: number;
+      productIds: Types.ObjectId[];
       isActive: boolean;
       sortOrder: number;
     }>,
@@ -51,6 +61,11 @@ export class ServiceRepository {
       { $set: updates },
       { returnDocument: 'after', session }
     );
+  }
+
+  async deleteById(serviceId: string, session?: ClientSession): Promise<ServiceDocument | null> {
+    if (!Types.ObjectId.isValid(serviceId)) return null;
+    return ServiceModel.findByIdAndDelete(serviceId, { session });
   }
 }
 

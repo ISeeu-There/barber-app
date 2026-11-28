@@ -18,8 +18,14 @@ import {
 } from '../../utils/dateUtils.ts';
 
 export const SelectDayPicker: React.FC = () => {
-  const { selectedDay, setSelectedDay, selectedBarber, availabilityMap, setNotificationToast } =
-    useApp();
+  const {
+    selectedDay,
+    setSelectedDay,
+    selectedShop,
+    selectedBarber,
+    availabilityMap,
+    setNotificationToast,
+  } = useApp();
 
   const [isOpen, setIsOpen] = useState(false);
   const today = getTodayDate();
@@ -76,7 +82,9 @@ export const SelectDayPicker: React.FC = () => {
       maxCapacity: selectedBarber?.capacityConfig.maxClientsPerDay ?? 15,
       bookedCount: 0,
       remainingSpots: selectedBarber?.capacityConfig.maxClientsPerDay ?? 15,
-      reason: isOffDay ? `${selectedBarber?.name || 'Barber'} is off on ${day.dayOfWeek}` : undefined,
+      reason: isOffDay
+        ? `${selectedShop?.name || selectedBarber?.name || 'Barber Shop'} is closed on ${day.dayOfWeek}`
+        : undefined,
     };
   };
 
@@ -87,7 +95,7 @@ export const SelectDayPicker: React.FC = () => {
         avail.reason ||
           (avail.isFull
             ? `Daily capacity reached for ${day.month} ${day.dayNumber}.`
-            : `${selectedBarber?.name || 'Barber'} is off on ${day.dayOfWeek}.`)
+            : `${selectedShop?.name || selectedBarber?.name || 'Barber Shop'} is off on ${day.dayOfWeek}.`)
       );
       return;
     }

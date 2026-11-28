@@ -4,10 +4,12 @@ import {
   Appointment,
   Barber,
   BarberDailyQueue,
+  BarberShop,
   ClientLiveQueue,
   DailyCapacityConfig,
   DayAvailability,
   NotificationRecord,
+  ProductOption,
   ServiceOption,
   UserProfile,
   WorkingDayConfig,
@@ -248,7 +250,26 @@ export const apiClient = {
     });
   },
 
-  // Barbers & BO
+  // Barbers & Barber Shops
+  async listShops(wilayaCode?: string, baladia?: string): Promise<BarberShop[]> {
+    const params = new URLSearchParams();
+    if (wilayaCode) params.set('wilayaCode', wilayaCode);
+    if (baladia) params.set('baladia', baladia);
+    const qs = params.toString();
+    return apiRequest<BarberShop[]>(`/shops${qs ? `?${qs}` : ''}`);
+  },
+
+  async getShopAvailability(
+    shopId: string,
+    from?: string,
+    days = 35
+  ): Promise<DayAvailability[]> {
+    const params = new URLSearchParams();
+    if (from) params.set('from', from);
+    params.set('days', String(days));
+    return apiRequest<DayAvailability[]>(`/shops/${shopId}/availability?${params.toString()}`);
+  },
+
   async listBarbers(): Promise<Barber[]> {
     return apiRequest<Barber[]>('/barbers');
   },
@@ -262,6 +283,92 @@ export const apiClient = {
 
   async getBarberServices(barberId: string): Promise<ServiceOption[]> {
     return apiRequest<ServiceOption[]>(`/barbers/${barberId}/services`);
+  },
+
+  async createBarberService(
+    barberId: string,
+    input: {
+      name: string;
+      description?: string;
+      details?: string;
+      imageUrl?: string;
+      durationMinutes: number;
+      price: number;
+      productIds?: string[];
+    }
+  ): Promise<ServiceOption> {
+    return apiRequest<ServiceOption>(`/barbers/${barberId}/services`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  async updateBarberService(
+    barberId: string,
+    serviceId: string,
+    input: {
+      name?: string;
+      description?: string;
+      details?: string;
+      imageUrl?: string;
+      durationMinutes?: number;
+      price?: number;
+      productIds?: string[];
+      isActive?: boolean;
+    }
+  ): Promise<ServiceOption> {
+    return apiRequest<ServiceOption>(`/barbers/${barberId}/services/${serviceId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  },
+
+  async deleteBarberService(barberId: string, serviceId: string): Promise<{ id: string; deleted: boolean }> {
+    return apiRequest(`/barbers/${barberId}/services/${serviceId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async getBarberProducts(barberId: string): Promise<ProductOption[]> {
+    return apiRequest<ProductOption[]>(`/barbers/${barberId}/products`);
+  },
+
+  async createBarberProduct(
+    barberId: string,
+    input: {
+      name: string;
+      description?: string;
+      price: number;
+      imageUrl?: string;
+    }
+  ): Promise<ProductOption> {
+    return apiRequest<ProductOption>(`/barbers/${barberId}/products`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  async updateBarberProduct(
+    barberId: string,
+    productId: string,
+    input: {
+      name?: string;
+      description?: string;
+      price?: number;
+      imageUrl?: string;
+      isActive?: boolean;
+    }
+  ): Promise<ProductOption> {
+    return apiRequest<ProductOption>(`/barbers/${barberId}/products/${productId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  },
+
+  async deleteBarberProduct(barberId: string, productId: string): Promise<{ id: string; deleted: boolean }> {
+    return apiRequest(`/barbers/${barberId}/products/${productId}`, {
+      method: 'DELETE',
+    });
   },
 
   async updateWorkingDays(barberId: string, workingDays: WorkingDayConfig[]): Promise<Barber> {
@@ -307,6 +414,7 @@ export const apiClient = {
   async createBooking(input: {
     barberId: string;
     serviceId: string;
+    productIds?: string[];
     dateKey: string;
     idempotencyKey?: string;
   }): Promise<Appointment> {
@@ -321,6 +429,7 @@ export const apiClient = {
       body: JSON.stringify({
         barberId: input.barberId,
         serviceId: input.serviceId,
+        ...(input.productIds && input.productIds.length > 0 ? { productIds: input.productIds } : {}),
         dateKey: input.dateKey,
         idempotencyKey: idemp,
       }),
@@ -440,15 +549,17 @@ export const apiClient = {
   },
 
   async adminListGroups(): Promise<AdminBarberGroup[]> {
-    return apiRequest<AdminBarberGroup[]>('/admin/groups');
+    return apiRequest<AdminBarberGroup[]>('/admin/shops');
   },
 
   async adminCreateGroup(input: {
     name: string;
     description?: string;
+    wilayaCode?: string;
+    baladia?: string;
     barberIds?: string[];
   }): Promise<AdminBarberGroup> {
-    return apiRequest<AdminBarberGroup>('/admin/groups', {
+    return apiRequest<AdminBarberGroup>('/admin/shops', {
       method: 'POST',
       body: JSON.stringify(input),
     });
@@ -459,18 +570,20 @@ export const apiClient = {
     input: {
       name?: string;
       description?: string;
+      wilayaCode?: string;
+      baladia?: string;
       isActive?: boolean;
       barberIds?: string[];
     }
   ): Promise<AdminBarberGroup> {
-    return apiRequest<AdminBarberGroup>(`/admin/groups/${groupId}`, {
+    return apiRequest<AdminBarberGroup>(`/admin/shops/${groupId}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
     });
   },
 
   async adminDeleteGroup(groupId: string): Promise<{ id: string; deleted: boolean }> {
-    return apiRequest(`/admin/groups/${groupId}`, {
+    return apiRequest(`/admin/shops/${groupId}`, {
       method: 'DELETE',
     });
   },

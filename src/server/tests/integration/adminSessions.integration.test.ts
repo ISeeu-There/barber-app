@@ -171,4 +171,74 @@ describe('Integration: Admin Role (Create Barbers & Barber Groups Only)', () => 
     });
     expect(auditLogs.length).toBeGreaterThanOrEqual(4);
   });
+
+  it('creates Barber Shops with Algeria Wilaya & Baladia, filters GET /api/shops by location, and aggregates shop availability across barbers', async () => {
+    const omar = await BarberModel.findOne({ slug: 'omar' });
+    const omarId = omar!._id.toString();
+
+    // Reject invalid wilaya/baladia
+    const invalidShopRes = await request(app)
+      .post('/api/admin/shops')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'Invalid Shop',
+        wilayaCode: '99',
+        baladia: 'Nowhere',
+      });
+    expect(invalidShopRes.status).toBe(400);
+
+    // Create a Barber Shop in Wilaya 19 (Sétif) -> El Eulma containing Yassine & Omar
+    const createShopRes = await request(app)
+      .post('/api/admin/shops')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'Sétif Prestige Cut',
+        description: '2-chair studio in El Eulma',
+        wilayaCode: '19',
+        baladia: 'El Eulma',
+        barberIds: [yassineId, omarId],
+      });
+    expect(createShopRes.status).toBe(201);
+    expect(createShopRes.body.data.wilayaCode).toBe('19');
+    expect(createShopRes.body.data.wilayaName).toBe('Sétif');
+    expect(createShopRes.body.data.baladia).toBe('El Eulma');
+    expect(createShopRes.body.data.barberCount).toBe(2);
+    const setifShopId = createShopRes.body.data.id;
+
+    // Client filters public shops by Wilaya 19 + Baladia El Eulma
+    const filteredRes = await request(app).get(
+      '/api/shops?wilayaCode=19&baladia=El%20Eulma'
+    );
+    expect(filteredRes.status).toBe(200);
+    expect(filteredRes.body.data.length).toBe(1);
+    expect(filteredRes.body.data[0].id).toBe(setifShopId);
+    expect(filteredRes.body.data[0].barbers.length).toBe(2);
+
+    // Filtering by Wilaya 31 (Oran) excludes the Sétif shop
+    const oranRes = await request(app).get('/api/shops?wilayaCode=31');
+    expect(oranRes.status).toBe(200);
+    expect(oranRes.body.data.some((s: { id: string }) => s.id === setifShopId)).toBe(false);
+
+    // Close Yassine on dateKey via date override, keep Omar open
+    const dateKey = nextWorkingDateKey(4);
+    const yassineOverride = await request(app)
+      .put(`/api/barbers/${yassineId}/date-overrides`)
+      .set('Authorization', `Bearer ${barberToken}`)
+      .send({
+        dateOverrides: [{ dateKey, isClosed: true, reason: 'Personal day' }],
+      });
+    expect(yassineOverride.status).toBe(200);
+
+    // Shop remains open on dateKey because Omar is still available!
+    const availRes = await request(app).get(
+      `/api/shops/${setifShopId}/availability?from=${dateKey}&days=3`
+    );
+    expect(availRes.status).toBe(200);
+    const dayAvail = availRes.body.data.find((d: { dateKey: string }) => d.dateKey === dateKey);
+    expect(dayAvail).toBeDefined();
+    expect(dayAvail.isAvailable).toBe(true);
+    expect(dayAvail.availableBarberIds).not.toContain(yassineId);
+    expect(dayAvail.availableBarberIds).toContain(omarId);
+  });
 });
+

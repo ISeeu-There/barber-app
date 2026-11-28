@@ -15,6 +15,7 @@ import { BarberModel } from '../barbers/barber.model.ts';
 import { barberRepo } from '../barbers/barber.repo.ts';
 import { QueueSessionModel } from '../queue/queueSession.model.ts';
 import { ServiceModel } from '../services/service.model.ts';
+import { ProductModel } from '../products/product.model.ts';
 import { UserModel } from '../users/user.model.ts';
 import {
   AppointmentBarberSummaryDTO,
@@ -22,7 +23,11 @@ import {
   AppointmentDTO,
   toAppointmentDTO,
 } from './appointment.dto.ts';
-import { AppointmentDocument, BookingStatus } from './appointment.model.ts';
+import {
+  AppointmentDocument,
+  BookingStatus,
+  ProductSupplementSnapshot,
+} from './appointment.model.ts';
 import { appointmentRepo, AppointmentRepository } from './appointment.repo.ts';
 import { assertValidBookingTransition } from './appointment.stateMachine.ts';
 
@@ -80,6 +85,7 @@ export class AppointmentService {
     input: {
       barberId: string;
       serviceId: string;
+      productIds?: string[];
       dateKey: string;
       idempotencyKey?: string;
     },
@@ -124,6 +130,42 @@ export class AppointmentService {
       if (!service || !service.isActive || !service.barberId.equals(barber._id)) {
         throw new BadRequestError('Selected service is not offered by this barber');
       }
+
+      const uniqueProductIds = Array.from(new Set((input.productIds || []).filter(Boolean)));
+      const productSupplements: ProductSupplementSnapshot[] = [];
+      if (uniqueProductIds.length > 0) {
+        for (const pid of uniqueProductIds) {
+          if (!Types.ObjectId.isValid(pid)) {
+            throw new BadRequestError('Invalid supplement product identifier');
+          }
+        }
+        const prodDocs = await ProductModel.find(
+          {
+            _id: { $in: uniqueProductIds.map((id) => new Types.ObjectId(id)) },
+            barberId: barber._id,
+            isActive: true,
+          },
+          null,
+          { session }
+        );
+        if (prodDocs.length !== uniqueProductIds.length) {
+          throw new BadRequestError(
+            'One or more selected supplement products do not belong to this barber'
+          );
+        }
+        for (const prod of prodDocs) {
+          productSupplements.push({
+            productId: prod._id,
+            name: prod.name,
+            description: prod.description || '',
+            price: prod.price,
+            imageUrl: prod.imageUrl || '',
+          });
+        }
+      }
+
+      const totalPrice =
+        service.price + productSupplements.reduce((sum, item) => sum + item.price, 0);
 
       const dayOfWeek = getDayKeyFromDateKey(input.dateKey);
       const workingDay = barber.workingDays.find((w) => w.dayKey === dayOfWeek);
@@ -193,6 +235,8 @@ export class AppointmentService {
             durationMinutes: service.durationMinutes,
             price: service.price,
           },
+          productSupplements,
+          totalPrice,
           ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
         },
         session

@@ -12,6 +12,7 @@ import { ServiceModel } from '../services/service.model.ts';
 import { UserModel } from '../users/user.model.ts';
 import { auditService } from './audit.service.ts';
 import { BarberGroupModel } from './barberGroup.model.ts';
+import { getWilayaByCode } from '../../../shared/algeriaLocations.ts';
 
 const DEFAULT_WORKING_DAYS: WorkingDayEntry[] = [
   { dayKey: 'MON', name: 'Monday', enabled: true, startTime: '09:00', endTime: '18:00' },
@@ -43,6 +44,9 @@ export interface AdminBarberGroupDTO {
   id: string;
   name: string;
   description: string;
+  wilayaCode: string;
+  wilayaName: string;
+  baladia: string;
   isActive: boolean;
   barberCount: number;
   barbers: Array<{
@@ -304,11 +308,39 @@ export class AdminService {
     };
   }
 
+  private resolveLocation(
+    wilayaCode?: string,
+    baladia?: string
+  ): { wilayaCode: string; wilayaName: string; baladia: string } {
+    const code = (wilayaCode || '16').trim().padStart(2, '0');
+    const wilaya = getWilayaByCode(code);
+    if (!wilaya) {
+      throw new BadRequestError(`Invalid Algeria wilaya code: ${code}`);
+    }
+    const chosenBaladia = baladia?.trim() || wilaya.baladias[0];
+    if (!chosenBaladia) {
+      throw new BadRequestError('Baladia (commune) is required for the selected wilaya.');
+    }
+    if (baladia && !wilaya.baladias.includes(chosenBaladia)) {
+      throw new BadRequestError(
+        `Baladia "${chosenBaladia}" does not belong to Wilaya ${wilaya.code} - ${wilaya.name}.`
+      );
+    }
+    return {
+      wilayaCode: wilaya.code,
+      wilayaName: wilaya.name,
+      baladia: chosenBaladia,
+    };
+  }
+
   private async hydrateGroups(
     docs: Array<{
       _id: Types.ObjectId;
       name: string;
       description: string;
+      wilayaCode?: string;
+      wilayaName?: string;
+      baladia?: string;
       isActive: boolean;
       barberIds: Types.ObjectId[];
       createdAt: Date;
@@ -342,10 +374,17 @@ export class AdminService {
           isActive: b.isActive,
         }));
 
+      const code = g.wilayaCode || '16';
+      const wName = g.wilayaName || getWilayaByCode(code)?.name || 'Alger';
+      const baladiaName = g.baladia || getWilayaByCode(code)?.baladias[0] || 'Alger Centre';
+
       return {
         id: g._id.toString(),
         name: g.name,
         description: g.description || '',
+        wilayaCode: code,
+        wilayaName: wName,
+        baladia: baladiaName,
         isActive: g.isActive,
         barberCount: groupBarbers.length,
         barbers: groupBarbers,
@@ -364,6 +403,8 @@ export class AdminService {
     input: {
       name: string;
       description?: string;
+      wilayaCode?: string;
+      baladia?: string;
       barberIds?: string[];
     },
     actor: AuthenticatedUser
@@ -371,14 +412,21 @@ export class AdminService {
     const name = input.name.trim();
     const existing = await BarberGroupModel.findOne({ name });
     if (existing) {
-      throw new ConflictError(`A group named "${name}" already exists.`, 'GROUP_ALREADY_EXISTS');
+      throw new ConflictError(
+        `A barber shop named "${name}" already exists.`,
+        'GROUP_ALREADY_EXISTS'
+      );
     }
 
+    const location = this.resolveLocation(input.wilayaCode, input.baladia);
     const validBarberObjectIds = await this.validateBarberIds(input.barberIds || []);
 
     const doc = await BarberGroupModel.create({
       name,
       description: input.description?.trim() || '',
+      wilayaCode: location.wilayaCode,
+      wilayaName: location.wilayaName,
+      baladia: location.baladia,
       barberIds: validBarberObjectIds,
       isActive: true,
       createdBy: Types.ObjectId.isValid(actor.userId)
@@ -394,6 +442,9 @@ export class AdminService {
       entityId: doc._id.toString(),
       after: {
         name: doc.name,
+        wilayaCode: doc.wilayaCode,
+        wilayaName: doc.wilayaName,
+        baladia: doc.baladia,
         barberCount: validBarberObjectIds.length,
       },
     });
@@ -407,21 +458,25 @@ export class AdminService {
     updates: {
       name?: string;
       description?: string;
+      wilayaCode?: string;
+      baladia?: string;
       isActive?: boolean;
       barberIds?: string[];
     },
     actor: AuthenticatedUser
   ): Promise<AdminBarberGroupDTO> {
     if (!Types.ObjectId.isValid(groupId)) {
-      throw new NotFoundError('Group not found');
+      throw new NotFoundError('Barber shop not found');
     }
 
     const existing = await BarberGroupModel.findById(groupId);
-    if (!existing) throw new NotFoundError('Group not found');
+    if (!existing) throw new NotFoundError('Barber shop not found');
 
     const before = {
       name: existing.name,
       description: existing.description,
+      wilayaCode: existing.wilayaCode,
+      baladia: existing.baladia,
       isActive: existing.isActive,
       barberCount: existing.barberIds.length,
     };
@@ -430,13 +485,25 @@ export class AdminService {
       const nextName = updates.name.trim();
       const dup = await BarberGroupModel.findOne({ name: nextName, _id: { $ne: existing._id } });
       if (dup) {
-        throw new ConflictError(`A group named "${nextName}" already exists.`, 'GROUP_ALREADY_EXISTS');
+        throw new ConflictError(
+          `A barber shop named "${nextName}" already exists.`,
+          'GROUP_ALREADY_EXISTS'
+        );
       }
       existing.name = nextName;
     }
 
     if (updates.description !== undefined) {
       existing.description = updates.description.trim();
+    }
+    if (updates.wilayaCode !== undefined || updates.baladia !== undefined) {
+      const nextLocation = this.resolveLocation(
+        updates.wilayaCode ?? existing.wilayaCode,
+        updates.baladia ?? (updates.wilayaCode ? undefined : existing.baladia)
+      );
+      existing.wilayaCode = nextLocation.wilayaCode;
+      existing.wilayaName = nextLocation.wilayaName;
+      existing.baladia = nextLocation.baladia;
     }
     if (updates.isActive !== undefined) {
       existing.isActive = updates.isActive;
@@ -457,6 +524,9 @@ export class AdminService {
       after: {
         name: existing.name,
         description: existing.description,
+        wilayaCode: existing.wilayaCode,
+        wilayaName: existing.wilayaName,
+        baladia: existing.baladia,
         isActive: existing.isActive,
         barberCount: existing.barberIds.length,
       },

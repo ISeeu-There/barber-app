@@ -8,6 +8,7 @@ import { appointmentsRouter } from './modules/appointments/appointment.routes.ts
 import { queueRouter } from './modules/queue/queue.routes.ts';
 import { notificationsRouter } from './modules/notifications/notification.routes.ts';
 import { adminRouter } from './modules/admin/admin.routes.ts';
+import { shopsRouter } from './modules/shops/shop.routes.ts';
 import { eventsRouter } from './infrastructure/events/sse.routes.ts';
 import { openApiSpec } from './core/docs/openapi.ts';
 import { getDatabaseMode } from './core/database/connection.ts';
@@ -17,6 +18,7 @@ export const apiRouter = Router();
 apiRouter.use('/auth', authRouter);
 apiRouter.use('/users', usersRouter);
 apiRouter.use('/barbers', barbersRouter);
+apiRouter.use('/shops', shopsRouter);
 apiRouter.use('/appointments', appointmentsRouter);
 apiRouter.use('/queue', queueRouter);
 apiRouter.use('/notifications', notificationsRouter);

@@ -10,6 +10,7 @@ export const appointmentsRouter = Router();
 const createBookingSchema = z.object({
   barberId: z.string().trim().min(1, 'Barber selection is required'),
   serviceId: z.string().trim().min(1, 'Service selection is required'),
+  productIds: z.array(z.string().trim().min(1)).max(20).optional(),
   dateKey: z.string().regex(DATE_KEY_REGEX, 'dateKey must be YYYY-MM-DD'),
   idempotencyKey: z.string().trim().min(4).max(128).optional(),
 });
@@ -35,6 +36,7 @@ appointmentsRouter.post(
         {
           barberId: req.body.barberId,
           serviceId: req.body.serviceId,
+          productIds: req.body.productIds,
           dateKey: req.body.dateKey,
           idempotencyKey: req.body.idempotencyKey || headerIdempotency || undefined,
         },

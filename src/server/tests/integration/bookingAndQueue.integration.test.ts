@@ -202,4 +202,158 @@ describe('Integration: Daily Booking, Service Snapshots, Queue Actions & RBAC', 
     const audits = await AuditLogModel.find({ entityId: apt2Id });
     expect(audits.map((a) => a.action)).toContain('QUEUE_CLIENT_NOTIFIED');
   });
+
+  it('supports barber Haircuts CRUD & Products CRUD scoped to barber:id, validates image size, and calculates booking totalPrice with supplements', async () => {
+    const tinyWebpDataUrl = 'data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA=';
+    const oversizedImageUrl = `data:image/jpeg;base64,${'A'.repeat(360_000)}`;
+
+    // 0. Seeded haircuts include rating, reviewsCount, and pre-linked Protein/Keratin productIds
+    const seededRes = await request(app).get(`/api/barbers/${yassineId}`);
+    expect(seededRes.status).toBe(200);
+    const seededServices = seededRes.body.data.services as Array<{
+      id: string;
+      name: string;
+      rating: number;
+      reviewsCount: number;
+      productIds: string[];
+    }>;
+    const seededProducts = seededRes.body.data.products as Array<{ id: string; name: string }>;
+    expect(seededProducts.some((p) => p.name.toLowerCase().includes('protein'))).toBe(true);
+    expect(seededProducts.some((p) => p.name.toLowerCase().includes('keratin'))).toBe(true);
+    expect(seededServices.length).toBeGreaterThanOrEqual(2);
+    expect(seededServices[0].rating).toBeGreaterThanOrEqual(4.5);
+    expect(seededServices[0].reviewsCount).toBeGreaterThan(0);
+    expect(seededServices[0].productIds.length).toBeGreaterThan(0);
+
+    // 1. Oversized unoptimized haircut image is rejected (400)
+    const oversizedHaircut = await request(app)
+      .post(`/api/barbers/${yassineId}/services`)
+      .set('Authorization', `Bearer ${yassineToken}`)
+      .send({
+        name: 'Oversized Cut',
+        durationMinutes: 30,
+        price: 30,
+        imageUrl: oversizedImageUrl,
+      });
+    expect(oversizedHaircut.status).toBe(400);
+
+    // 2. Barber creates, updates, and deletes a haircut with description, details, and optimized image
+    const createCutRes = await request(app)
+      .post(`/api/barbers/${yassineId}/services`)
+      .set('Authorization', `Bearer ${yassineToken}`)
+      .send({
+        name: 'Executive Scissor Cut',
+        description: 'Full shear work and crown texturing.',
+        details: 'Includes consultation, wash, precision cut, and blow-dry finish.',
+        imageUrl: tinyWebpDataUrl,
+        durationMinutes: 40,
+        price: 38,
+      });
+    expect(createCutRes.status).toBe(201);
+    expect(createCutRes.body.data.details).toContain('precision cut');
+    const customServiceId = createCutRes.body.data.id;
+
+    const patchCutRes = await request(app)
+      .patch(`/api/barbers/${yassineId}/services/${customServiceId}`)
+      .set('Authorization', `Bearer ${yassineToken}`)
+      .send({ price: 42 });
+    expect(patchCutRes.status).toBe(200);
+    expect(patchCutRes.body.data.price).toBe(42);
+
+    // 3. Yassine creates a barber-scoped product; Omar cannot modify Yassine's product (403)
+    const createProdRes = await request(app)
+      .post(`/api/barbers/${yassineId}/products`)
+      .set('Authorization', `Bearer ${yassineToken}`)
+      .send({
+        name: 'Atlas Argan Pomade',
+        description: 'Lightweight shine with natural hold.',
+        price: 15,
+        imageUrl: tinyWebpDataUrl,
+      });
+    expect(createProdRes.status).toBe(201);
+    expect(createProdRes.body.data.barberId).toBe(yassineId);
+    const yassineProductId = createProdRes.body.data.id;
+
+    const crossBarberPatch = await request(app)
+      .patch(`/api/barbers/${yassineId}/products/${yassineProductId}`)
+      .set('Authorization', `Bearer ${omarToken}`)
+      .send({ price: 99 });
+    expect(crossBarberPatch.status).toBe(403);
+
+    // Omar creates his own product
+    const omar = await BarberModel.findOne({ slug: 'omar' });
+    const omarId = omar!._id.toString();
+    const omarProdRes = await request(app)
+      .post(`/api/barbers/${omarId}/products`)
+      .set('Authorization', `Bearer ${omarToken}`)
+      .send({
+        name: 'Omar Beard Wax',
+        description: 'Beeswax conditioning balm.',
+        price: 11,
+      });
+    expect(omarProdRes.status).toBe(201);
+    const omarProductId = omarProdRes.body.data.id;
+
+    // 3b. Yassine links his own product to the haircut, while linking Omar's product is rejected (400)
+    const linkOwnProdRes = await request(app)
+      .patch(`/api/barbers/${yassineId}/services/${customServiceId}`)
+      .set('Authorization', `Bearer ${yassineToken}`)
+      .send({ productIds: [yassineProductId] });
+    expect(linkOwnProdRes.status).toBe(200);
+    expect(linkOwnProdRes.body.data.productIds).toEqual([yassineProductId]);
+
+    const linkCrossProdRes = await request(app)
+      .patch(`/api/barbers/${yassineId}/services/${customServiceId}`)
+      .set('Authorization', `Bearer ${yassineToken}`)
+      .send({ productIds: [omarProductId] });
+    expect(linkCrossProdRes.status).toBe(400);
+
+    const dateKey = nextWorkingDateKey(5);
+
+    // Booking Yassine with Omar's product ID must be rejected
+    const mismatchBook = await request(app)
+      .post('/api/appointments')
+      .set('Authorization', `Bearer ${clientToken}`)
+      .send({
+        barberId: yassineId,
+        serviceId: customServiceId,
+        productIds: [omarProductId],
+        dateKey,
+      });
+    expect(mismatchBook.status).toBeGreaterThanOrEqual(400);
+
+    // Booking Yassine with his haircut ($42) + his product supplement ($15) calculates totalPrice = $57
+    const bookWithSup = await request(app)
+      .post('/api/appointments')
+      .set('Authorization', `Bearer ${clientToken}`)
+      .send({
+        barberId: yassineId,
+        serviceId: customServiceId,
+        productIds: [yassineProductId],
+        dateKey,
+      });
+    expect(bookWithSup.status).toBe(201);
+    expect(bookWithSup.body.data.serviceSnapshot.price).toBe(42);
+    expect(bookWithSup.body.data.productSupplements).toHaveLength(1);
+    expect(bookWithSup.body.data.productSupplements[0].name).toBe('Atlas Argan Pomade');
+    expect(bookWithSup.body.data.totalPrice).toBe(57);
+
+    // Deleting a product removes its reference from linked haircuts
+    const delProdRes = await request(app)
+      .delete(`/api/barbers/${yassineId}/products/${yassineProductId}`)
+      .set('Authorization', `Bearer ${yassineToken}`);
+    expect(delProdRes.status).toBe(200);
+
+    const servicesAfterProdDel = await request(app).get(`/api/barbers/${yassineId}/services`);
+    const refreshedCut = (servicesAfterProdDel.body.data as Array<{ id: string; productIds: string[] }>).find(
+      (s) => s.id === customServiceId
+    );
+    expect(refreshedCut?.productIds).toEqual([]);
+
+    const delCutRes = await request(app)
+      .delete(`/api/barbers/${yassineId}/services/${customServiceId}`)
+      .set('Authorization', `Bearer ${yassineToken}`);
+    expect(delCutRes.status).toBe(200);
+  });
 });
+

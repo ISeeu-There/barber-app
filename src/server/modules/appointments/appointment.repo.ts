@@ -3,6 +3,7 @@ import {
   AppointmentModel,
   AppointmentDocument,
   ServiceSnapshot,
+  ProductSupplementSnapshot,
   BookingStatus,
 } from './appointment.model.ts';
 import { QueueSessionModel, QueueSessionDocument } from '../queue/queueSession.model.ts';
@@ -150,6 +151,8 @@ export class AppointmentRepository {
       queueNumber: number;
       serviceId: Types.ObjectId;
       serviceSnapshot: ServiceSnapshot;
+      productSupplements?: ProductSupplementSnapshot[];
+      totalPrice?: number;
       idempotencyKey?: string;
     },
     session: ClientSession
@@ -158,6 +161,8 @@ export class AppointmentRepository {
       [
         {
           ...data,
+          productSupplements: data.productSupplements || [],
+          totalPrice: data.totalPrice ?? data.serviceSnapshot.price,
           bookingStatus: 'confirmed',
           checkInStatus: 'not_checked_in',
           queueStatus: 'waiting',

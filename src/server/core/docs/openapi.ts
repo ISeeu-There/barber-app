@@ -42,10 +42,32 @@ export const openApiSpec = {
       get: { summary: 'Get authenticated user profile', tags: ['Auth'], security: [{ bearerAuth: [] }], responses: { '200': { description: 'User DTO' } } },
     },
     '/barbers': {
-      get: { summary: 'List active barbers with services', tags: ['Barbers'], responses: { '200': { description: 'Barbers list' } } },
+      get: { summary: 'List active barbers with services and products', tags: ['Barbers'], responses: { '200': { description: 'Barbers list' } } },
     },
     '/barbers/{barberId}/availability': {
       get: { summary: 'Get daily capacity availability (no time slots)', tags: ['Barbers'], responses: { '200': { description: 'Daily availability array' } } },
+    },
+    '/barbers/{barberId}/services': {
+      get: { summary: 'List active haircuts/services for a barber', tags: ['Barbers'], responses: { '200': { description: 'Haircuts list' } } },
+      post: { summary: 'Create a haircut with image & details (owning barber)', tags: ['Barber BO'], security: [{ bearerAuth: [] }], responses: { '201': { description: 'Haircut created' } } },
+    },
+    '/barbers/{barberId}/services/{serviceId}': {
+      patch: { summary: 'Update a haircut (owning barber)', tags: ['Barber BO'], security: [{ bearerAuth: [] }], responses: { '200': { description: 'Haircut updated' } } },
+      delete: { summary: 'Delete a haircut (owning barber)', tags: ['Barber BO'], security: [{ bearerAuth: [] }], responses: { '200': { description: 'Haircut deleted' } } },
+    },
+    '/barbers/{barberId}/products': {
+      get: { summary: 'List active supplement products scoped to barber:id', tags: ['Barbers'], responses: { '200': { description: 'Products list' } } },
+      post: { summary: 'Create a barber-scoped supplement product (owning barber)', tags: ['Barber BO'], security: [{ bearerAuth: [] }], responses: { '201': { description: 'Product created' } } },
+    },
+    '/barbers/{barberId}/products/{productId}': {
+      patch: { summary: 'Update a supplement product (owning barber)', tags: ['Barber BO'], security: [{ bearerAuth: [] }], responses: { '200': { description: 'Product updated' } } },
+      delete: { summary: 'Delete a supplement product (owning barber)', tags: ['Barber BO'], security: [{ bearerAuth: [] }], responses: { '200': { description: 'Product deleted' } } },
+    },
+    '/shops': {
+      get: { summary: 'List barber shops filtered by Algeria 69 wilayas & baladia', tags: ['Shops'], responses: { '200': { description: 'Barber shops list' } } },
+    },
+    '/shops/{shopId}/availability': {
+      get: { summary: 'Get aggregated daily availability across all barbers in selected barber shop', tags: ['Shops'], responses: { '200': { description: 'Shop availability array' } } },
     },
     '/barbers/{barberId}/appointments': {
       get: { summary: 'Paginated barber daily appointments list', tags: ['Barber BO'], security: [{ bearerAuth: [] }], responses: { '200': { description: 'Appointments' } } },
@@ -60,7 +82,7 @@ export const openApiSpec = {
       post: { summary: 'Safeguarded daily queue reset', tags: ['Barber BO'], security: [{ bearerAuth: [] }], responses: { '200': { description: 'Queue reset' } } },
     },
     '/appointments': {
-      post: { summary: 'Create confirmed daily booking with atomic capacity + queue number', tags: ['Appointments'], security: [{ bearerAuth: [] }], responses: { '201': { description: 'Confirmed booking created' }, '409': { description: 'Daily capacity full or closed' } } },
+      post: { summary: 'Create confirmed daily booking with optional product supplements', tags: ['Appointments'], security: [{ bearerAuth: [] }], responses: { '201': { description: 'Confirmed booking created' }, '409': { description: 'Daily capacity full or closed' } } },
     },
     '/appointments/me': {
       get: { summary: 'List authenticated client appointments', tags: ['Appointments'], security: [{ bearerAuth: [] }], responses: { '200': { description: 'Client bookings' } } },
@@ -96,19 +118,19 @@ export const openApiSpec = {
       get: { summary: 'List client notifications', tags: ['Notifications'], security: [{ bearerAuth: [] }], responses: { '200': { description: 'Notifications list' } } },
     },
     '/admin/barbers': {
-      get: { summary: 'List barbers and their assigned groups (admin only)', tags: ['Admin'], security: [{ bearerAuth: [] }], responses: { '200': { description: 'Barbers list' } } },
+      get: { summary: 'List barbers and their assigned barber shops (admin only)', tags: ['Admin'], security: [{ bearerAuth: [] }], responses: { '200': { description: 'Barbers list' } } },
       post: { summary: 'Create a new barber account & chair (admin only)', tags: ['Admin'], security: [{ bearerAuth: [] }], responses: { '201': { description: 'Barber created' } } },
     },
     '/admin/barbers/{barberId}/status': {
       patch: { summary: 'Activate or suspend a barber profile (admin only)', tags: ['Admin'], security: [{ bearerAuth: [] }], responses: { '200': { description: 'Barber status updated' } } },
     },
-    '/admin/groups': {
-      get: { summary: 'List barber groups/sessions with barber counts (admin only)', tags: ['Admin'], security: [{ bearerAuth: [] }], responses: { '200': { description: 'Groups list' } } },
-      post: { summary: 'Create a barber group/session (admin only)', tags: ['Admin'], security: [{ bearerAuth: [] }], responses: { '201': { description: 'Group created' } } },
+    '/admin/shops': {
+      get: { summary: 'List barber shops with wilaya, baladia, and barber counts (admin only)', tags: ['Admin'], security: [{ bearerAuth: [] }], responses: { '200': { description: 'Barber shops list' } } },
+      post: { summary: 'Create a barber shop in a wilaya & baladia (admin only)', tags: ['Admin'], security: [{ bearerAuth: [] }], responses: { '201': { description: 'Barber shop created' } } },
     },
-    '/admin/groups/{groupId}': {
-      patch: { summary: 'Update a barber group/session or its barbers (admin only)', tags: ['Admin'], security: [{ bearerAuth: [] }], responses: { '200': { description: 'Group updated' } } },
-      delete: { summary: 'Delete a barber group/session (admin only)', tags: ['Admin'], security: [{ bearerAuth: [] }], responses: { '200': { description: 'Group deleted' } } },
+    '/admin/shops/{shopId}': {
+      patch: { summary: 'Update a barber shop, location, or its barbers (admin only)', tags: ['Admin'], security: [{ bearerAuth: [] }], responses: { '200': { description: 'Barber shop updated' } } },
+      delete: { summary: 'Delete a barber shop (admin only)', tags: ['Admin'], security: [{ bearerAuth: [] }], responses: { '200': { description: 'Barber shop deleted' } } },
     },
     '/admin/audit-logs': {
       get: { summary: 'Paginated audit logs (admin only)', tags: ['Admin'], security: [{ bearerAuth: [] }], responses: { '200': { description: 'Audit logs' } } },

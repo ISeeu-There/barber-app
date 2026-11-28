@@ -4,6 +4,7 @@ import { DeviceFrame } from './components/common/DeviceFrame.tsx';
 import { SplashScreen } from './components/screens/SplashScreen.tsx';
 import { AuthScreen } from './components/screens/AuthScreen.tsx';
 import { HomeScreen } from './components/screens/HomeScreen.tsx';
+import { HaircutDetailsScreen } from './components/screens/HaircutDetailsScreen.tsx';
 import { ConfirmationScreen } from './components/screens/ConfirmationScreen.tsx';
 import { AppointmentsScreen } from './components/screens/AppointmentsScreen.tsx';
 import { QueueScreen } from './components/screens/QueueScreen.tsx';
@@ -28,6 +29,7 @@ const AppContent: React.FC = () => {
     if (
       isStaff &&
       (screen === 'home' ||
+        screen === 'haircut-details' ||
         screen === 'confirmation' ||
         screen === 'appointments' ||
         screen === 'queue')
@@ -42,6 +44,8 @@ const AppContent: React.FC = () => {
         return <AuthScreen />;
       case 'home':
         return <HomeScreen />;
+      case 'haircut-details':
+        return <HaircutDetailsScreen />;
       case 'confirmation':
         return <ConfirmationScreen />;
       case 'appointments':

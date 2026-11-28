@@ -4,12 +4,14 @@ import {
   AppointmentsTab,
   Barber,
   BarberDailyQueue,
+  BarberShop,
   ClientLiveQueue,
   DailyCapacityConfig,
   DayAvailability,
   DayKey,
   DayOption,
   NotificationRecord,
+  ProductOption,
   QueuePolicyType,
   ScreenType,
   ServiceOption,
@@ -42,17 +44,33 @@ interface AppContextType {
   updateProfile: (input: { name?: string; phone?: string; avatarImage?: string | null }) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
 
-  // Barbers, Services & Daily Availability
+  // Barber Shops (Algeria Wilaya + Baladia), Barbers, Haircuts, Products & Shop Availability
+  shops: BarberShop[];
+  filteredShops: BarberShop[];
+  selectedWilayaCode: string;
+  setSelectedWilayaCode: (code: string) => void;
+  selectedBaladia: string;
+  setSelectedBaladia: (baladia: string) => void;
+  selectedShop: BarberShop | null;
+  setSelectedShop: (shop: BarberShop | null) => void;
+  refreshCatalog: () => Promise<Barber[]>;
+
   barbers: Barber[];
   isLoadingBarbers: boolean;
   selectedBarber: Barber | null;
   setSelectedBarber: (b: Barber) => void;
   selectedService: ServiceOption | null;
   setSelectedService: (s: ServiceOption | null) => void;
+  openHaircutDetails: (s: ServiceOption) => void;
+  favoriteServiceIds: string[];
+  toggleFavoriteService: (serviceId: string) => void;
+  selectedProductIds: string[];
+  toggleSelectedProduct: (productId: string) => void;
+  clearSelectedProducts: () => void;
   selectedDay: DayOption;
   setSelectedDay: (d: DayOption) => void;
   availabilityMap: Record<string, DayAvailability>;
-  refreshAvailability: (barberId?: string) => Promise<void>;
+  refreshAvailability: (shopIdOverride?: string, barberIdOverride?: string) => Promise<void>;
 
   // Client Appointments & Live Queue
   appointments: Appointment[];
@@ -73,7 +91,7 @@ interface AppContextType {
   notifications: NotificationRecord[];
   latestNotificationBanner: { title: string; message: string; queueNumber?: number } | null;
 
-  // Barber Back-Office (AdminScreen & Queue Actions)
+  // Barber Back-Office (AdminScreen & Queue Actions & Haircuts/Products CRUD)
   boBarberId: string | null;
   setBoBarberId: (id: string | null) => void;
   boDateKey: string;
@@ -85,6 +103,48 @@ interface AppContextType {
   updateMaxClients: (count: number) => Promise<void>;
   toggleAutoClose: () => Promise<void>;
   updateQueuePolicy: (policy: QueuePolicyType) => Promise<void>;
+
+  createHaircut: (input: {
+    name: string;
+    description?: string;
+    details?: string;
+    imageUrl?: string;
+    durationMinutes: number;
+    price: number;
+    productIds?: string[];
+  }) => Promise<ServiceOption>;
+  updateHaircut: (
+    serviceId: string,
+    updates: {
+      name?: string;
+      description?: string;
+      details?: string;
+      imageUrl?: string;
+      durationMinutes?: number;
+      price?: number;
+      productIds?: string[];
+      isActive?: boolean;
+    }
+  ) => Promise<ServiceOption>;
+  deleteHaircut: (serviceId: string) => Promise<void>;
+
+  createProduct: (input: {
+    name: string;
+    description?: string;
+    price: number;
+    imageUrl?: string;
+  }) => Promise<ProductOption>;
+  updateProduct: (
+    productId: string,
+    updates: {
+      name?: string;
+      description?: string;
+      price?: number;
+      imageUrl?: string;
+      isActive?: boolean;
+    }
+  ) => Promise<ProductOption>;
+  deleteProduct: (productId: string) => Promise<void>;
 
   // 7 Required Barber Queue Actions
   checkInCustomer: (appointmentId: string) => Promise<void>;
@@ -122,11 +182,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isAuthLoading, setIsAuthLoading] = useState<boolean>(true);
 
+  const [shops, setShops] = useState<BarberShop[]>([]);
+  const [selectedWilayaCode, setSelectedWilayaCodeState] = useState<string>('');
+  const [selectedBaladia, setSelectedBaladia] = useState<string>('');
+  const [selectedShop, setSelectedShopState] = useState<BarberShop | null>(null);
+
   const [barbers, setBarbers] = useState<Barber[]>([]);
   const [isLoadingBarbers, setIsLoadingBarbers] = useState<boolean>(true);
   const [selectedBarber, setSelectedBarberState] = useState<Barber | null>(null);
-  const [selectedService, setSelectedService] = useState<ServiceOption | null>(null);
-  const [selectedDay, setSelectedDay] = useState<DayOption>(() => createDayOption(getTodayDate(), true));
+  const [selectedService, setSelectedServiceState] = useState<ServiceOption | null>(null);
+  const [favoriteServiceIds, setFavoriteServiceIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('barberly_favorite_haircuts');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
+  const [selectedDay, setSelectedDayState] = useState<DayOption>(() => createDayOption(getTodayDate(), true));
   const [availabilityMap, setAvailabilityMap] = useState<Record<string, DayAvailability>>({});
 
   const [appointments, setAppointments] = useState<Appointment[]>([]);
@@ -161,20 +236,53 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   boDateKeyRef.current = boDateKey;
   const userRef = useRef<UserProfile | null>(user);
   userRef.current = user;
+  const selectedShopRef = useRef<BarberShop | null>(selectedShop);
+  selectedShopRef.current = selectedShop;
+  const selectedBarberRef = useRef<Barber | null>(selectedBarber);
+  selectedBarberRef.current = selectedBarber;
 
-  // Load barbers catalog from MongoDB
+  const filteredShops = shops.filter((shop) => {
+    if (selectedWilayaCode && shop.wilayaCode !== selectedWilayaCode) return false;
+    if (selectedBaladia && shop.baladia !== selectedBaladia) return false;
+    return true;
+  });
+
+  const setSelectedWilayaCode = (code: string) => {
+    setSelectedWilayaCodeState(code);
+    setSelectedBaladia('');
+  };
+
+  // Load shops and barbers catalog from MongoDB
   const loadBarbers = useCallback(async (): Promise<Barber[]> => {
     setIsLoadingBarbers(true);
     try {
-      const list = await apiClient.listBarbers();
-      setBarbers(list);
-      if (list.length > 0) {
+      const [barberList, shopList] = await Promise.all([
+        apiClient.listBarbers(),
+        apiClient.listShops().catch(() => [] as BarberShop[]),
+      ]);
+      setBarbers(barberList);
+      setShops(shopList);
+
+      const prevShop = selectedShopRef.current;
+      const chosenShop: BarberShop | null =
+        shopList.length > 0
+          ? prevShop
+            ? shopList.find((s) => s.id === prevShop.id) || shopList[0]
+            : shopList[0]
+          : null;
+      setSelectedShopState(chosenShop);
+
+      const poolBarbers: Barber[] =
+        chosenShop && chosenShop.barbers.length > 0 ? chosenShop.barbers : barberList;
+      if (poolBarbers.length > 0) {
         setSelectedBarberState((prev) => {
-          const updated = prev ? list.find((b) => b.id === prev.id) || list[0] : list[0];
+          const updated = prev
+            ? poolBarbers.find((b) => b.id === prev.id) || poolBarbers[0]
+            : poolBarbers[0];
           return updated;
         });
       }
-      return list;
+      return barberList;
     } catch (err) {
       setNotificationToast(getErrMessage(err, 'Failed to load barbers.'));
       return [];
@@ -183,67 +291,198 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, []);
 
-  // Ensure selected service stays aligned when selectedBarber updates
+  // Keep selectedShop aligned with location filters
+  useEffect(() => {
+    if (shops.length === 0) return;
+    if (filteredShops.length === 0) {
+      setSelectedShopState(null);
+      setAvailabilityMap({});
+      return;
+    }
+    setSelectedShopState((prev) => {
+      if (prev && filteredShops.some((s) => s.id === prev.id)) return prev;
+      return filteredShops[0];
+    });
+  }, [selectedWilayaCode, selectedBaladia, shops]);
+
+  // Ensure selectedBarber stays aligned inside selectedShop when shop changes
+  useEffect(() => {
+    if (!selectedShop) return;
+    const shopBarbers = selectedShop.barbers || [];
+    if (shopBarbers.length === 0) {
+      setSelectedBarberState(null);
+      setSelectedServiceState(null);
+      setSelectedProductIds([]);
+      return;
+    }
+    setSelectedBarberState((prev) => {
+      if (prev && shopBarbers.some((b) => b.id === prev.id)) {
+        return shopBarbers.find((b) => b.id === prev.id) || shopBarbers[0];
+      }
+      return shopBarbers[0];
+    });
+  }, [selectedShop]);
+
+  const setSelectedShop = (shop: BarberShop | null) => {
+    setSelectedShopState(shop);
+    setSelectedProductIds([]);
+    if (shop && shop.barbers.length > 0) {
+      const nextBarber = shop.barbers[0];
+      setSelectedBarberState(nextBarber);
+      setSelectedServiceState(nextBarber.services?.[0] || null);
+    } else if (!shop) {
+      setSelectedBarberState(null);
+      setSelectedServiceState(null);
+    }
+  };
+
+  // Ensure selected service stays aligned and clear incompatible supplements when selectedBarber updates
   useEffect(() => {
     if (!selectedBarber) {
-      setSelectedService(null);
+      setSelectedServiceState(null);
+      setSelectedProductIds([]);
       return;
     }
     const services = selectedBarber.services || [];
-    if (services.length === 0) {
-      setSelectedService(null);
-      return;
-    }
-    setSelectedService((prev) => {
-      if (prev && services.some((s) => s.id === prev.id)) return prev;
+    setSelectedServiceState((prev) => {
+      if (services.length === 0) return null;
+      if (prev) {
+        const refreshed = services.find((s) => s.id === prev.id);
+        if (refreshed) return refreshed;
+      }
       return services[0];
     });
+    const allowedProdIds = new Set((selectedBarber.products || []).map((p) => p.id));
+    setSelectedProductIds((prev) => prev.filter((id) => allowedProdIds.has(id)));
   }, [selectedBarber]);
 
   const setSelectedBarber = (b: Barber) => {
     setSelectedBarberState(b);
     const services = b.services || [];
-    setSelectedService(services.length > 0 ? services[0] : null);
+    setSelectedServiceState(services.length > 0 ? services[0] : null);
+    setSelectedProductIds([]);
   };
 
-  // Load availability window for selected barber
+  const setSelectedService = (s: ServiceOption | null) => {
+    setSelectedServiceState(s);
+    if (!s) {
+      setSelectedProductIds([]);
+      return;
+    }
+    const allowedIds = new Set(s.productIds || []);
+    setSelectedProductIds((prev) => prev.filter((id) => allowedIds.has(id)));
+  };
+
+  const openHaircutDetails = (service: ServiceOption) => {
+    setSelectedServiceState(service);
+    setSelectedProductIds([]);
+    setScreen('haircut-details');
+  };
+
+  const toggleFavoriteService = (serviceId: string) => {
+    setFavoriteServiceIds((prev) => {
+      const next = prev.includes(serviceId)
+        ? prev.filter((id) => id !== serviceId)
+        : [...prev, serviceId];
+      try {
+        localStorage.setItem('barberly_favorite_haircuts', JSON.stringify(next));
+      } catch {
+        // Ignore storage error
+      }
+      return next;
+    });
+  };
+
+  const toggleSelectedProduct = (productId: string) => {
+    setSelectedProductIds((prev) =>
+      prev.includes(productId) ? prev.filter((id) => id !== productId) : [...prev, productId]
+    );
+  };
+
+  const clearSelectedProducts = () => {
+    setSelectedProductIds([]);
+  };
+
+  const setSelectedDay = (day: DayOption) => {
+    setSelectedDayState(day);
+    const info = availabilityMap[day.dateKey];
+    const currentShop = selectedShopRef.current;
+    if (info?.availableBarberIds && info.availableBarberIds.length > 0 && currentShop) {
+      const currBarber = selectedBarberRef.current;
+      if (!currBarber || !info.availableBarberIds.includes(currBarber.id)) {
+        const availBarber = currentShop.barbers.find((b) => info.availableBarberIds?.includes(b.id));
+        if (availBarber) {
+          setSelectedBarber(availBarber);
+        }
+      }
+    }
+  };
+
+  // Load availability window driven by selected Barber Shop (or fallback to barber)
   const refreshAvailability = useCallback(
-    async (barberIdOverride?: string) => {
-      const targetId = barberIdOverride || selectedBarber?.id;
-      if (!targetId) return;
+    async (shopIdOverride?: string, barberIdOverride?: string) => {
+      const targetShopId = shopIdOverride || selectedShopRef.current?.id;
+      const targetBarberId = barberIdOverride || selectedBarberRef.current?.id;
+      if (!targetShopId && !targetBarberId) return;
+
       try {
         const todayKey = toDateKey(getTodayDate());
-        const list = await apiClient.getBarberAvailability(targetId, todayKey, 35);
+        const list = targetShopId
+          ? await apiClient.getShopAvailability(targetShopId, todayKey, 35)
+          : await apiClient.getBarberAvailability(targetBarberId!, todayKey, 35);
+
         const map: Record<string, DayAvailability> = {};
         for (const item of list) {
           map[item.dateKey] = item;
         }
         setAvailabilityMap(map);
 
-        // If current selectedDay is now unavailable, auto-select next available day
-        setSelectedDay((prevDay) => {
+        let chosenDateKey = '';
+        setSelectedDayState((prevDay) => {
           const info = map[prevDay.dateKey];
           if (info && !info.isAvailable) {
             const firstAvail = list.find((d) => d.isAvailable);
             if (firstAvail) {
+              chosenDateKey = firstAvail.dateKey;
               const parsed = new Date(`${firstAvail.dateKey}T12:00:00`);
               return createDayOption(parsed, true);
             }
           }
+          chosenDateKey = prevDay.dateKey;
           return prevDay;
         });
+
+        const chosenDayInfo = chosenDateKey ? map[chosenDateKey] : undefined;
+        const activeShop = selectedShopRef.current;
+        if (
+          chosenDayInfo?.availableBarberIds &&
+          chosenDayInfo.availableBarberIds.length > 0 &&
+          activeShop
+        ) {
+          const currBarber = selectedBarberRef.current;
+          if (!currBarber || !chosenDayInfo.availableBarberIds.includes(currBarber.id)) {
+            const availBarber = activeShop.barbers.find((b) =>
+              chosenDayInfo.availableBarberIds?.includes(b.id)
+            );
+            if (availBarber) {
+              setSelectedBarber(availBarber);
+            }
+          }
+        }
       } catch {
         // Non-blocking
       }
     },
-    [selectedBarber?.id]
+    []
   );
 
   useEffect(() => {
-    if (selectedBarber?.id) {
-      void refreshAvailability(selectedBarber.id);
+    if (selectedShop?.id) {
+      void refreshAvailability(selectedShop.id);
+    } else if (shops.length === 0 && selectedBarber?.id) {
+      void refreshAvailability(undefined, selectedBarber.id);
     }
-  }, [selectedBarber?.id, refreshAvailability]);
+  }, [selectedShop?.id, shops.length, refreshAvailability]);
 
   const refreshMyAppointments = useCallback(async () => {
     if (!getStoredTokens().accessToken) return;
@@ -484,7 +723,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await apiClient.changePassword({ currentPassword, newPassword });
   };
 
-  // Immediate Booking Creation (NO time slots, immediate confirmation)
+  // Immediate Booking Creation (NO time slots, immediate confirmation, optional supplements)
   const bookCurrentAppointment = async () => {
     if (!user) {
       setNotificationToast('Please sign in first to book an appointment.');
@@ -501,16 +740,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
     if (!selectedService) {
-      setNotificationToast('Please select a service.');
+      setNotificationToast('Please select a haircut.');
       return;
     }
 
     const dayInfo = availabilityMap[selectedDay.dateKey];
     if (dayInfo && !dayInfo.isAvailable) {
       setNotificationToast(
-        dayInfo.isOffDay
-          ? `${selectedBarber.name} is off on ${selectedDay.dayOfWeek}.`
-          : `Daily capacity reached for ${selectedDay.month} ${selectedDay.dayNumber}.`
+        dayInfo.reason ||
+          (dayInfo.isOffDay
+            ? `${selectedShop?.name || selectedBarber.name} is closed on ${selectedDay.dayOfWeek}.`
+            : `Daily capacity reached for ${selectedDay.month} ${selectedDay.dayNumber}.`)
+      );
+      return;
+    }
+    if (
+      dayInfo?.availableBarberIds &&
+      !dayInfo.availableBarberIds.includes(selectedBarber.id)
+    ) {
+      setNotificationToast(
+        `${selectedBarber.name} is unavailable on ${selectedDay.month} ${selectedDay.dayNumber}. Please pick an available barber.`
       );
       return;
     }
@@ -520,14 +769,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const created = await apiClient.createBooking({
         barberId: selectedBarber.id,
         serviceId: selectedService.id,
+        productIds: selectedProductIds,
         dateKey: selectedDay.dateKey,
       });
 
       setLatestConfirmedAppointment(created);
       setActiveAppointmentId(created.id);
+      setSelectedProductIds([]);
       await Promise.all([
         refreshMyAppointments(),
-        refreshAvailability(selectedBarber.id),
+        refreshAvailability(selectedShop?.id, selectedBarber.id),
         refreshLiveQueue(created.id),
       ]);
       setNotificationToast(`Confirmed! Queue Ticket #${created.queueNumber} issued.`);
@@ -575,7 +826,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const updated = await apiClient.updateWorkingDays(activeBoBarber.id, nextDays);
       setBarbers((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
       if (selectedBarber?.id === updated.id) setSelectedBarberState(updated);
-      await refreshAvailability(updated.id);
+      await refreshAvailability(selectedShop?.id, updated.id);
       const toggled = nextDays.find((d) => d.dayKey === dayKey);
       setNotificationToast(
         `${toggled?.name || dayKey} set to ${toggled?.enabled ? 'Working Day' : 'OFF (Closed)'}`
@@ -606,7 +857,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const updated = await apiClient.updateCapacityConfig(activeBoBarber.id, patch);
       setBarbers((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
       if (selectedBarber?.id === updated.id) setSelectedBarberState(updated);
-      await Promise.all([refreshAvailability(updated.id), refreshBarberDailyQueue(updated.id)]);
+      await Promise.all([
+        refreshAvailability(selectedShop?.id, updated.id),
+        refreshBarberDailyQueue(updated.id),
+      ]);
       setNotificationToast(successMsg);
     } catch (err) {
       setNotificationToast(getErrMessage(err, 'Failed to update capacity settings.'));
@@ -629,6 +883,87 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateQueuePolicy = async (policy: QueuePolicyType) => {
     await updateCapacity({ queuePolicy: policy }, `Queue policy switched to ${policy.replace(/_/g, ' ')}`);
+  };
+
+  // Back-Office Haircuts CRUD & Barber-Scoped Products CRUD
+  const createHaircut = async (input: {
+    name: string;
+    description?: string;
+    details?: string;
+    imageUrl?: string;
+    durationMinutes: number;
+    price: number;
+    productIds?: string[];
+  }): Promise<ServiceOption> => {
+    if (!activeBoBarber) throw new Error('No active barber profile selected');
+    const created = await apiClient.createBarberService(activeBoBarber.id, input);
+    await loadBarbers();
+    setNotificationToast(`Haircut "${created.name}" added.`);
+    return created;
+  };
+
+  const updateHaircut = async (
+    serviceId: string,
+    updates: {
+      name?: string;
+      description?: string;
+      details?: string;
+      imageUrl?: string;
+      durationMinutes?: number;
+      price?: number;
+      productIds?: string[];
+      isActive?: boolean;
+    }
+  ): Promise<ServiceOption> => {
+    if (!activeBoBarber) throw new Error('No active barber profile selected');
+    const updated = await apiClient.updateBarberService(activeBoBarber.id, serviceId, updates);
+    await loadBarbers();
+    setNotificationToast(`Haircut "${updated.name}" updated.`);
+    return updated;
+  };
+
+  const deleteHaircut = async (serviceId: string): Promise<void> => {
+    if (!activeBoBarber) throw new Error('No active barber profile selected');
+    await apiClient.deleteBarberService(activeBoBarber.id, serviceId);
+    await loadBarbers();
+    setNotificationToast('Haircut deleted.');
+  };
+
+  const createProduct = async (input: {
+    name: string;
+    description?: string;
+    price: number;
+    imageUrl?: string;
+  }): Promise<ProductOption> => {
+    if (!activeBoBarber) throw new Error('No active barber profile selected');
+    const created = await apiClient.createBarberProduct(activeBoBarber.id, input);
+    await loadBarbers();
+    setNotificationToast(`Product "${created.name}" added.`);
+    return created;
+  };
+
+  const updateProduct = async (
+    productId: string,
+    updates: {
+      name?: string;
+      description?: string;
+      price?: number;
+      imageUrl?: string;
+      isActive?: boolean;
+    }
+  ): Promise<ProductOption> => {
+    if (!activeBoBarber) throw new Error('No active barber profile selected');
+    const updated = await apiClient.updateBarberProduct(activeBoBarber.id, productId, updates);
+    await loadBarbers();
+    setNotificationToast(`Product "${updated.name}" updated.`);
+    return updated;
+  };
+
+  const deleteProduct = async (productId: string): Promise<void> => {
+    if (!activeBoBarber) throw new Error('No active barber profile selected');
+    await apiClient.deleteBarberProduct(activeBoBarber.id, productId);
+    await loadBarbers();
+    setNotificationToast('Product deleted.');
   };
 
   // Back-Office 7 Queue Actions
@@ -730,12 +1065,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateProfile,
         changePassword,
 
+        shops,
+        filteredShops,
+        selectedWilayaCode,
+        setSelectedWilayaCode,
+        selectedBaladia,
+        setSelectedBaladia,
+        selectedShop,
+        setSelectedShop,
+        refreshCatalog: loadBarbers,
+
         barbers,
         isLoadingBarbers,
         selectedBarber,
         setSelectedBarber,
         selectedService,
         setSelectedService,
+        openHaircutDetails,
+        favoriteServiceIds,
+        toggleFavoriteService,
+        selectedProductIds,
+        toggleSelectedProduct,
+        clearSelectedProducts,
         selectedDay,
         setSelectedDay,
         availabilityMap,
@@ -769,6 +1120,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateMaxClients,
         toggleAutoClose,
         updateQueuePolicy,
+        createHaircut,
+        updateHaircut,
+        deleteHaircut,
+        createProduct,
+        updateProduct,
+        deleteProduct,
 
         checkInCustomer,
         notifyCustomer,

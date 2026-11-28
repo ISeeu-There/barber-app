@@ -18,6 +18,14 @@ export interface AppointmentClientSummaryDTO {
   phone: string;
 }
 
+export interface AppointmentProductSupplementDTO {
+  productId: string;
+  name: string;
+  description: string;
+  price: number;
+  imageUrl: string;
+}
+
 export interface AppointmentDTO {
   id: string;
   barberId: string;
@@ -36,6 +44,8 @@ export interface AppointmentDTO {
     durationMinutes: number;
     price: number;
   };
+  productSupplements: AppointmentProductSupplementDTO[];
+  totalPrice: number;
   bookingStatus: BookingStatus;
   checkInStatus: CheckInStatus;
   queueStatus: QueueStatus;
@@ -59,6 +69,17 @@ export function toAppointmentDTO(
 ): AppointmentDTO {
   const displayDate = formatDisplayDateFromKey(doc.dateKey);
   const snap: ServiceSnapshot = doc.serviceSnapshot;
+  const supplements: AppointmentProductSupplementDTO[] = (doc.productSupplements || []).map((p) => ({
+    productId: p.productId.toString(),
+    name: p.name,
+    description: p.description || '',
+    price: p.price,
+    imageUrl: p.imageUrl || '',
+  }));
+  const computedTotal =
+    typeof doc.totalPrice === 'number'
+      ? doc.totalPrice
+      : snap.price + supplements.reduce((sum, p) => sum + p.price, 0);
 
   return {
     id: doc._id.toString(),
@@ -78,6 +99,8 @@ export function toAppointmentDTO(
       durationMinutes: snap.durationMinutes,
       price: snap.price,
     },
+    productSupplements: supplements,
+    totalPrice: computedTotal,
     bookingStatus: doc.bookingStatus,
     checkInStatus: doc.checkInStatus,
     queueStatus: doc.queueStatus,

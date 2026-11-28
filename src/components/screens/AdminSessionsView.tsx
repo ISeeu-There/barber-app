@@ -5,6 +5,7 @@ import {
   Check,
   FolderPlus,
   Layers,
+  MapPin,
   Plus,
   RefreshCw,
   Scissors,
@@ -15,29 +16,34 @@ import {
 import { useApp } from '../../context/AppContext.tsx';
 import { apiClient, ApiError } from '../../services/apiClient.ts';
 import { AdminBarberGroup, AdminBarberItem } from '../../types/index.ts';
+import { ALGERIA_WILAYAS, getBaladiasForWilaya } from '../../shared/algeriaLocations.ts';
 
-type AdminMgmtTab = 'groups' | 'barbers';
+type AdminMgmtTab = 'shops' | 'barbers';
 
 export const AdminSessionsView: React.FC = () => {
-  const { user, setScreen, setNotificationToast } = useApp();
+  const { user, setScreen, setNotificationToast, refreshCatalog } = useApp();
 
-  const [activeTab, setActiveTab] = useState<AdminMgmtTab>('groups');
-  const [groups, setGroups] = useState<AdminBarberGroup[]>([]);
+  const [activeTab, setActiveTab] = useState<AdminMgmtTab>('shops');
+  const [shops, setShops] = useState<AdminBarberGroup[]>([]);
   const [barbers, setBarbers] = useState<AdminBarberItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
-  // Create Group modal
-  const [showCreateGroup, setShowCreateGroup] = useState(false);
-  const [groupName, setGroupName] = useState('');
-  const [groupDescription, setGroupDescription] = useState('');
-  const [groupBarberIds, setGroupBarberIds] = useState<string[]>([]);
+  // Create Barber Shop modal
+  const [showCreateShop, setShowCreateShop] = useState(false);
+  const [shopName, setShopName] = useState('');
+  const [shopDescription, setShopDescription] = useState('');
+  const [shopWilayaCode, setShopWilayaCode] = useState('16');
+  const [shopBaladia, setShopBaladia] = useState('Alger Centre');
+  const [shopBarberIds, setShopBarberIds] = useState<string[]>([]);
 
-  // Edit Group members modal
-  const [editingGroup, setEditingGroup] = useState<AdminBarberGroup | null>(null);
-  const [editGroupName, setEditGroupName] = useState('');
-  const [editGroupDesc, setEditGroupDesc] = useState('');
-  const [editGroupBarberIds, setEditGroupBarberIds] = useState<string[]>([]);
+  // Edit Barber Shop modal
+  const [editingShop, setEditingShop] = useState<AdminBarberGroup | null>(null);
+  const [editShopName, setEditShopName] = useState('');
+  const [editShopDesc, setEditShopDesc] = useState('');
+  const [editShopWilayaCode, setEditShopWilayaCode] = useState('16');
+  const [editShopBaladia, setEditShopBaladia] = useState('Alger Centre');
+  const [editShopBarberIds, setEditShopBarberIds] = useState<string[]>([]);
 
   // Create Barber modal
   const [showCreateBarber, setShowCreateBarber] = useState(false);
@@ -48,16 +54,16 @@ export const AdminSessionsView: React.FC = () => {
   const [barberRoleTitle, setBarberRoleTitle] = useState('Barber');
   const [barberChairNumber, setBarberChairNumber] = useState('');
   const [barberCapacity, setBarberCapacity] = useState('15');
-  const [barberGroupId, setBarberGroupId] = useState('');
+  const [barberShopId, setBarberShopId] = useState('');
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const [grpRes, barbRes] = await Promise.all([
+      const [shopRes, barbRes] = await Promise.all([
         apiClient.adminListGroups(),
         apiClient.adminListBarbers(),
       ]);
-      setGroups(grpRes);
+      setShops(shopRes);
       setBarbers(barbRes);
     } catch (err) {
       setNotificationToast(err instanceof ApiError ? err.message : 'Failed to load admin data.');
@@ -78,64 +84,90 @@ export const AdminSessionsView: React.FC = () => {
     }
   };
 
-  const handleCreateGroup = async (e: React.FormEvent) => {
+  const handleWilayaChangeCreate = (code: string) => {
+    setShopWilayaCode(code);
+    const baladias = getBaladiasForWilaya(code);
+    setShopBaladia(baladias[0] || '');
+  };
+
+  const handleWilayaChangeEdit = (code: string) => {
+    setEditShopWilayaCode(code);
+    const baladias = getBaladiasForWilaya(code);
+    setEditShopBaladia(baladias[0] || '');
+  };
+
+  const handleCreateShop = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!groupName.trim()) return;
-    setBusyKey('create-group');
+    if (!shopName.trim()) return;
+    setBusyKey('create-shop');
     try {
       const created = await apiClient.adminCreateGroup({
-        name: groupName.trim(),
-        description: groupDescription.trim(),
-        barberIds: groupBarberIds,
+        name: shopName.trim(),
+        description: shopDescription.trim(),
+        wilayaCode: shopWilayaCode,
+        baladia: shopBaladia,
+        barberIds: shopBarberIds,
       });
-      setNotificationToast(`Group "${created.name}" created (${created.barberCount} barbers).`);
-      setGroupName('');
-      setGroupDescription('');
-      setGroupBarberIds([]);
-      setShowCreateGroup(false);
-      await loadData();
+      setNotificationToast(
+        `Barber shop "${created.name}" created in ${created.wilayaName} (${created.barberCount} barbers).`
+      );
+      setShopName('');
+      setShopDescription('');
+      setShopWilayaCode('16');
+      setShopBaladia('Alger Centre');
+      setShopBarberIds([]);
+      setShowCreateShop(false);
+      await Promise.all([loadData(), refreshCatalog()]);
     } catch (err) {
-      setNotificationToast(err instanceof ApiError ? err.message : 'Failed to create group.');
+      setNotificationToast(err instanceof ApiError ? err.message : 'Failed to create barber shop.');
     } finally {
       setBusyKey(null);
     }
   };
 
-  const openEditGroup = (grp: AdminBarberGroup) => {
-    setEditingGroup(grp);
-    setEditGroupName(grp.name);
-    setEditGroupDesc(grp.description);
-    setEditGroupBarberIds(grp.barbers.map((b) => b.barberId));
+  const openEditShop = (shop: AdminBarberGroup) => {
+    setEditingShop(shop);
+    setEditShopName(shop.name);
+    setEditShopDesc(shop.description);
+    const wCode = shop.wilayaCode || '16';
+    setEditShopWilayaCode(wCode);
+    const baladias = getBaladiasForWilaya(wCode);
+    setEditShopBaladia(
+      shop.baladia && baladias.includes(shop.baladia) ? shop.baladia : baladias[0] || ''
+    );
+    setEditShopBarberIds(shop.barbers.map((b) => b.barberId));
   };
 
-  const handleSaveEditGroup = async (e: React.FormEvent) => {
+  const handleSaveEditShop = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingGroup || !editGroupName.trim()) return;
-    setBusyKey(`edit-group-${editingGroup.id}`);
+    if (!editingShop || !editShopName.trim()) return;
+    setBusyKey(`edit-shop-${editingShop.id}`);
     try {
-      const updated = await apiClient.adminUpdateGroup(editingGroup.id, {
-        name: editGroupName.trim(),
-        description: editGroupDesc.trim(),
-        barberIds: editGroupBarberIds,
+      const updated = await apiClient.adminUpdateGroup(editingShop.id, {
+        name: editShopName.trim(),
+        description: editShopDesc.trim(),
+        wilayaCode: editShopWilayaCode,
+        baladia: editShopBaladia,
+        barberIds: editShopBarberIds,
       });
       setNotificationToast(`Updated "${updated.name}" (${updated.barberCount} barbers).`);
-      setEditingGroup(null);
-      await loadData();
+      setEditingShop(null);
+      await Promise.all([loadData(), refreshCatalog()]);
     } catch (err) {
-      setNotificationToast(err instanceof ApiError ? err.message : 'Failed to update group.');
+      setNotificationToast(err instanceof ApiError ? err.message : 'Failed to update barber shop.');
     } finally {
       setBusyKey(null);
     }
   };
 
-  const handleDeleteGroup = async (grp: AdminBarberGroup) => {
-    setBusyKey(`del-group-${grp.id}`);
+  const handleDeleteShop = async (shop: AdminBarberGroup) => {
+    setBusyKey(`del-shop-${shop.id}`);
     try {
-      await apiClient.adminDeleteGroup(grp.id);
-      setNotificationToast(`Deleted group "${grp.name}".`);
-      await loadData();
+      await apiClient.adminDeleteGroup(shop.id);
+      setNotificationToast(`Deleted barber shop "${shop.name}".`);
+      await Promise.all([loadData(), refreshCatalog()]);
     } catch (err) {
-      setNotificationToast(err instanceof ApiError ? err.message : 'Failed to delete group.');
+      setNotificationToast(err instanceof ApiError ? err.message : 'Failed to delete barber shop.');
     } finally {
       setBusyKey(null);
     }
@@ -154,7 +186,7 @@ export const AdminSessionsView: React.FC = () => {
         roleTitle: barberRoleTitle.trim() || 'Barber',
         chairNumber: barberChairNumber ? Number(barberChairNumber) : undefined,
         maxClientsPerDay: barberCapacity ? Number(barberCapacity) : 15,
-        groupId: barberGroupId || undefined,
+        groupId: barberShopId || undefined,
       });
       setNotificationToast(`Barber "${created.name}" created (Chair #${created.chairNumber}).`);
       setBarberName('');
@@ -164,9 +196,9 @@ export const AdminSessionsView: React.FC = () => {
       setBarberRoleTitle('Barber');
       setBarberChairNumber('');
       setBarberCapacity('15');
-      setBarberGroupId('');
+      setBarberShopId('');
       setShowCreateBarber(false);
-      await loadData();
+      await Promise.all([loadData(), refreshCatalog()]);
     } catch (err) {
       setNotificationToast(err instanceof ApiError ? err.message : 'Failed to create barber.');
     } finally {
@@ -181,7 +213,7 @@ export const AdminSessionsView: React.FC = () => {
       setNotificationToast(
         !barber.isActive ? `${barber.name} activated.` : `${barber.name} deactivated.`
       );
-      await loadData();
+      await Promise.all([loadData(), refreshCatalog()]);
     } catch (err) {
       setNotificationToast(err instanceof ApiError ? err.message : 'Failed to update barber.');
     } finally {
@@ -189,7 +221,9 @@ export const AdminSessionsView: React.FC = () => {
     }
   };
 
-  const totalBarbersInGroups = new Set(groups.flatMap((g) => g.barbers.map((b) => b.barberId))).size;
+  const totalBarbersInShops = new Set(shops.flatMap((s) => s.barbers.map((b) => b.barberId))).size;
+  const createBaladias = getBaladiasForWilaya(shopWilayaCode);
+  const editBaladias = getBaladiasForWilaya(editShopWilayaCode);
 
   return (
     <div className="min-h-full pb-8 pt-8 px-4 sm:px-5 flex flex-col bg-white text-slate-900 select-none">
@@ -209,7 +243,7 @@ export const AdminSessionsView: React.FC = () => {
               Admin Portal
             </h1>
             <p className="text-[11px] font-medium text-slate-400 mt-0.5 whitespace-nowrap">
-              {user?.name} · Barbers &amp; Groups (Sessions)
+              {user?.name} · Barbers &amp; Barber Shops
             </p>
           </div>
         </div>
@@ -229,15 +263,15 @@ export const AdminSessionsView: React.FC = () => {
         <div className="flex items-center justify-between">
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 block">
-              Shop Structure
+              Shop Network
             </span>
             <h2 className="text-base font-black text-white mt-0.5">
-              {groups.length} Group{groups.length === 1 ? '' : 's'} · {barbers.length} Barber
+              {shops.length} Barber Shop{shops.length === 1 ? '' : 's'} · {barbers.length} Barber
               {barbers.length === 1 ? '' : 's'}
             </h2>
             <p className="text-[11px] text-slate-400 mt-0.5">
-              {totalBarbersInGroups} barber{totalBarbersInGroups === 1 ? '' : 's'} assigned to
-              groups
+              {totalBarbersInShops} barber{totalBarbersInShops === 1 ? '' : 's'} assigned across
+              locations
             </p>
           </div>
           <div className="w-11 h-11 rounded-2xl bg-amber-400/15 border border-amber-400/30 flex items-center justify-center text-amber-400 shrink-0">
@@ -249,13 +283,13 @@ export const AdminSessionsView: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              setActiveTab('groups');
-              setShowCreateGroup(true);
+              setActiveTab('shops');
+              setShowCreateShop(true);
             }}
             className="py-2.5 px-3 bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black rounded-2xl flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <FolderPlus className="w-3.5 h-3.5" />
-            <span>New Group</span>
+            <span>New Barber Shop</span>
           </button>
           <button
             type="button"
@@ -280,7 +314,7 @@ export const AdminSessionsView: React.FC = () => {
           className="absolute top-1 bottom-1 rounded-xl bg-slate-950 shadow-xs pointer-events-none"
           initial={false}
           animate={{
-            left: `calc(4px + ${activeTab === 'groups' ? 0 : 1} * ((100% - 8px) / 2))`,
+            left: `calc(4px + ${activeTab === 'shops' ? 0 : 1} * ((100% - 8px) / 2))`,
             width: 'calc((100% - 8px) / 2)',
           }}
           transition={{ type: 'spring', stiffness: 500, damping: 38, mass: 0.8 }}
@@ -288,7 +322,7 @@ export const AdminSessionsView: React.FC = () => {
 
         {(
           [
-            { id: 'groups', label: 'Groups (Sessions)', count: groups.length },
+            { id: 'shops', label: 'Barber Shops', count: shops.length },
             { id: 'barbers', label: 'Barbers', count: barbers.length },
           ] as const
         ).map((tab) => {
@@ -315,31 +349,37 @@ export const AdminSessionsView: React.FC = () => {
         })}
       </nav>
 
-      {/* TAB 1: GROUPS (SESSIONS THAT COUNT BARBERS) */}
-      {activeTab === 'groups' && (
+      {/* TAB 1: BARBER SHOPS */}
+      {activeTab === 'shops' && (
         <div className="space-y-3">
-          {groups.length > 0 ? (
-            groups.map((grp) => (
+          {shops.length > 0 ? (
+            shops.map((shop) => (
               <div
-                key={grp.id}
+                key={shop.id}
                 className="p-4 rounded-3xl border border-slate-200/80 bg-white shadow-xs space-y-3"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <h3 className="text-sm font-black text-slate-950 truncate">{grp.name}</h3>
-                    {grp.description && (
-                      <p className="text-[11px] text-slate-500 mt-0.5">{grp.description}</p>
+                    <h3 className="text-sm font-black text-slate-950 truncate">{shop.name}</h3>
+                    <div className="flex items-center gap-1 text-[11px] font-bold text-slate-600 mt-0.5">
+                      <MapPin className="w-3 h-3 text-amber-600 shrink-0" />
+                      <span className="truncate">
+                        {shop.wilayaCode} - {shop.wilayaName} · {shop.baladia}
+                      </span>
+                    </div>
+                    {shop.description && (
+                      <p className="text-[11px] text-slate-500 mt-1">{shop.description}</p>
                     )}
                   </div>
 
                   <span className="text-[11px] font-black px-2.5 py-1 rounded-full bg-amber-100 text-amber-950 shrink-0">
-                    {grp.barberCount} Barber{grp.barberCount === 1 ? '' : 's'}
+                    {shop.barberCount} Barber{shop.barberCount === 1 ? '' : 's'}
                   </span>
                 </div>
 
-                {grp.barbers.length > 0 ? (
+                {shop.barbers.length > 0 ? (
                   <div className="flex flex-wrap gap-1.5">
-                    {grp.barbers.map((b) => (
+                    {shop.barbers.map((b) => (
                       <span
                         key={b.barberId}
                         className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-xl bg-slate-100 text-slate-800"
@@ -352,24 +392,24 @@ export const AdminSessionsView: React.FC = () => {
                   </div>
                 ) : (
                   <p className="text-[11px] text-slate-400 italic">
-                    No barbers assigned to this group yet.
+                    No barbers assigned to this barber shop yet.
                   </p>
                 )}
 
                 <div className="flex items-center gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={() => openEditGroup(grp)}
+                    onClick={() => openEditShop(shop)}
                     className="flex-1 py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer"
                   >
-                    Manage Barbers
+                    Edit Shop &amp; Barbers
                   </button>
                   <button
                     type="button"
-                    disabled={busyKey === `del-group-${grp.id}`}
-                    onClick={() => void handleDeleteGroup(grp)}
+                    disabled={busyKey === `del-shop-${shop.id}`}
+                    onClick={() => void handleDeleteShop(shop)}
                     className="py-2 px-3 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
-                    aria-label={`Delete group ${grp.name}`}
+                    aria-label={`Delete barber shop ${shop.name}`}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -379,14 +419,14 @@ export const AdminSessionsView: React.FC = () => {
           ) : (
             <div className="text-center py-10 bg-slate-50 rounded-3xl border border-dashed border-slate-200 space-y-2">
               <Layers className="w-7 h-7 text-slate-300 mx-auto" />
-              <p className="text-xs font-bold text-slate-600">No groups created yet</p>
+              <p className="text-xs font-bold text-slate-600">No barber shops created yet</p>
               <button
                 type="button"
-                onClick={() => setShowCreateGroup(true)}
+                onClick={() => setShowCreateShop(true)}
                 className="inline-flex items-center gap-1 px-4 py-2 bg-slate-950 text-white text-xs font-bold rounded-xl cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Create First Group</span>
+                <span>Create First Barber Shop</span>
               </button>
             </div>
           )}
@@ -447,32 +487,64 @@ export const AdminSessionsView: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL: CREATE GROUP */}
-      {showCreateGroup && (
+      {/* MODAL: CREATE BARBER SHOP */}
+      {showCreateShop && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
           <div className="bg-white rounded-3xl p-5 max-w-sm w-full shadow-2xl max-h-[88vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
-              <h3 className="text-base font-black text-slate-950">Create Group (Session)</h3>
+              <h3 className="text-base font-black text-slate-950">Create Barber Shop</h3>
               <button
                 type="button"
-                onClick={() => setShowCreateGroup(false)}
+                onClick={() => setShowCreateShop(false)}
                 className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateGroup} className="space-y-3.5">
+            <form onSubmit={handleCreateShop} className="space-y-3.5">
               <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-700 block">Group Name</label>
+                <label className="text-xs font-bold text-slate-700 block">Barber Shop Name</label>
                 <input
                   type="text"
                   required
-                  value={groupName}
-                  onChange={(e) => setGroupName(e.target.value)}
-                  placeholder="e.g. Evening Shift or Downtown Branch"
+                  value={shopName}
+                  onChange={(e) => setShopName(e.target.value)}
+                  placeholder="e.g. Hydra Classic Cuts"
                   className="w-full h-11 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:border-slate-950"
                 />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-700 block">Wilaya (69)</label>
+                  <select
+                    value={shopWilayaCode}
+                    onChange={(e) => handleWilayaChangeCreate(e.target.value)}
+                    className="w-full h-11 px-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:border-slate-950"
+                  >
+                    {ALGERIA_WILAYAS.map((w) => (
+                      <option key={w.code} value={w.code}>
+                        {w.code} - {w.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-700 block">Baladia</label>
+                  <select
+                    value={shopBaladia}
+                    onChange={(e) => setShopBaladia(e.target.value)}
+                    className="w-full h-11 px-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:border-slate-950"
+                  >
+                    {createBaladias.map((b) => (
+                      <option key={b} value={b}>
+                        {b}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className="space-y-1">
@@ -481,26 +553,26 @@ export const AdminSessionsView: React.FC = () => {
                 </label>
                 <input
                   type="text"
-                  value={groupDescription}
-                  onChange={(e) => setGroupDescription(e.target.value)}
-                  placeholder="Optional note about this group"
+                  value={shopDescription}
+                  onChange={(e) => setShopDescription(e.target.value)}
+                  placeholder="Street, landmark, or shop note"
                   className="w-full h-11 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:border-slate-950"
                 />
               </div>
 
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-700 block">
-                  Assign Barbers ({groupBarberIds.length} selected)
+                  Assign Barbers ({shopBarberIds.length} selected)
                 </label>
                 <div className="space-y-1.5 max-h-40 overflow-y-auto p-2 bg-slate-50 rounded-2xl border border-slate-200/70">
                   {barbers.map((b) => {
-                    const checked = groupBarberIds.includes(b.barberId);
+                    const checked = shopBarberIds.includes(b.barberId);
                     return (
                       <button
                         key={b.barberId}
                         type="button"
                         onClick={() =>
-                          toggleSelection(groupBarberIds, b.barberId, setGroupBarberIds)
+                          toggleSelection(shopBarberIds, b.barberId, setShopBarberIds)
                         }
                         className={`w-full flex items-center justify-between p-2 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
                           checked
@@ -520,66 +592,98 @@ export const AdminSessionsView: React.FC = () => {
 
               <button
                 type="submit"
-                disabled={busyKey === 'create-group'}
+                disabled={busyKey === 'create-shop'}
                 className="w-full h-11 bg-slate-950 hover:bg-slate-900 disabled:opacity-60 text-white font-bold text-xs rounded-xl cursor-pointer"
               >
-                {busyKey === 'create-group' ? 'Creating...' : 'Create Group'}
+                {busyKey === 'create-shop' ? 'Creating...' : 'Create Barber Shop'}
               </button>
             </form>
           </div>
         </div>
       )}
 
-      {/* MODAL: EDIT GROUP BARBERS */}
-      {editingGroup && (
+      {/* MODAL: EDIT BARBER SHOP */}
+      {editingShop && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
           <div className="bg-white rounded-3xl p-5 max-w-sm w-full shadow-2xl max-h-[88vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
-              <h3 className="text-base font-black text-slate-950">Edit Group</h3>
+              <h3 className="text-base font-black text-slate-950">Edit Barber Shop</h3>
               <button
                 type="button"
-                onClick={() => setEditingGroup(null)}
+                onClick={() => setEditingShop(null)}
                 className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveEditGroup} className="space-y-3.5">
+            <form onSubmit={handleSaveEditShop} className="space-y-3.5">
               <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-700 block">Group Name</label>
+                <label className="text-xs font-bold text-slate-700 block">Barber Shop Name</label>
                 <input
                   type="text"
                   required
-                  value={editGroupName}
-                  onChange={(e) => setEditGroupName(e.target.value)}
+                  value={editShopName}
+                  onChange={(e) => setEditShopName(e.target.value)}
                   className="w-full h-11 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900"
                 />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-700 block">Wilaya</label>
+                  <select
+                    value={editShopWilayaCode}
+                    onChange={(e) => handleWilayaChangeEdit(e.target.value)}
+                    className="w-full h-11 px-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900"
+                  >
+                    {ALGERIA_WILAYAS.map((w) => (
+                      <option key={w.code} value={w.code}>
+                        {w.code} - {w.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-700 block">Baladia</label>
+                  <select
+                    value={editShopBaladia}
+                    onChange={(e) => setEditShopBaladia(e.target.value)}
+                    className="w-full h-11 px-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900"
+                  >
+                    {editBaladias.map((b) => (
+                      <option key={b} value={b}>
+                        {b}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className="space-y-1">
                 <label className="text-xs font-bold text-slate-700 block">Description</label>
                 <input
                   type="text"
-                  value={editGroupDesc}
-                  onChange={(e) => setEditGroupDesc(e.target.value)}
+                  value={editShopDesc}
+                  onChange={(e) => setEditShopDesc(e.target.value)}
                   className="w-full h-11 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900"
                 />
               </div>
 
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-700 block">
-                  Barbers in Group ({editGroupBarberIds.length})
+                  Barbers in Shop ({editShopBarberIds.length})
                 </label>
                 <div className="space-y-1.5 max-h-44 overflow-y-auto p-2 bg-slate-50 rounded-2xl border border-slate-200/70">
                   {barbers.map((b) => {
-                    const checked = editGroupBarberIds.includes(b.barberId);
+                    const checked = editShopBarberIds.includes(b.barberId);
                     return (
                       <button
                         key={b.barberId}
                         type="button"
                         onClick={() =>
-                          toggleSelection(editGroupBarberIds, b.barberId, setEditGroupBarberIds)
+                          toggleSelection(editShopBarberIds, b.barberId, setEditShopBarberIds)
                         }
                         className={`w-full flex items-center justify-between p-2 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
                           checked
@@ -599,10 +703,10 @@ export const AdminSessionsView: React.FC = () => {
 
               <button
                 type="submit"
-                disabled={busyKey === `edit-group-${editingGroup.id}`}
+                disabled={busyKey === `edit-shop-${editingShop.id}`}
                 className="w-full h-11 bg-slate-950 hover:bg-slate-900 disabled:opacity-60 text-white font-bold text-xs rounded-xl cursor-pointer"
               >
-                {busyKey === `edit-group-${editingGroup.id}` ? 'Saving...' : 'Save Changes'}
+                {busyKey === `edit-shop-${editingShop.id}` ? 'Saving...' : 'Save Changes'}
               </button>
             </form>
           </div>
@@ -681,7 +785,7 @@ export const AdminSessionsView: React.FC = () => {
                     type="tel"
                     value={barberPhone}
                     onChange={(e) => setBarberPhone(e.target.value)}
-                    placeholder="+1 555..."
+                    placeholder="+213 555..."
                     className="w-full h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900"
                   />
                 </div>
@@ -714,20 +818,20 @@ export const AdminSessionsView: React.FC = () => {
                 </div>
               </div>
 
-              {groups.length > 0 && (
+              {shops.length > 0 && (
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-slate-700 block">
-                    Assign to Group (optional)
+                    Assign to Barber Shop (optional)
                   </label>
                   <select
-                    value={barberGroupId}
-                    onChange={(e) => setBarberGroupId(e.target.value)}
+                    value={barberShopId}
+                    onChange={(e) => setBarberShopId(e.target.value)}
                     className="w-full h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900"
                   >
-                    <option value="">No group</option>
-                    {groups.map((g) => (
-                      <option key={g.id} value={g.id}>
-                        {g.name} ({g.barberCount} barbers)
+                    <option value="">No barber shop</option>
+                    {shops.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({s.wilayaName} · {s.barberCount} barbers)
                       </option>
                     ))}
                   </select>
